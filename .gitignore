@@ -40,3 +40,8 @@ New folder/
 
 # Local notes / client materials (sensitive — keep out of the repo)
 docs_notes/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
