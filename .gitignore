@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Env / secrets
+.env
+*.env
+!.env.example
+service_account*.json
+google_service_account.json
+*.key
+
+# Data / DB
+*.sqlite
+*.sqlite3
+*.db
+data/
+runs/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Old n8n reference (do not commit the old project into this repo)
+New folder/
+
+# Local notes / client materials (sensitive — keep out of the repo)
+docs_notes/
