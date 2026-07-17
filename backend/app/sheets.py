@@ -45,6 +45,17 @@ TABS = [
 ]
 
 
+def _formal_de(lead: dict) -> str:
+    """German formal address (Herr/Frau + last name) for DE-based leads."""
+    if (lead.get("country") or "").upper() != "DE":
+        return ""
+    ln = lead.get("last_name") or ""
+    if not ln:
+        return ""
+    g = (lead.get("gender") or "").lower()
+    return f"Herr {ln}" if g == "male" else (f"Frau {ln}" if g == "female" else ln)
+
+
 def lead_to_row(lead: dict) -> dict:
     """Map an internal lead dict to the canonical header names (missing -> '')."""
     row = {h: "" for h in CANONICAL_HEADER}
@@ -66,6 +77,11 @@ def lead_to_row(lead: dict) -> dict:
         "Original Industry": lead.get("industry"),
         "Industry": lead.get("industry_clean") or lead.get("industry"),
         "Target Industry": lead.get("target_industry"),
+        "Force-Fit Industry": lead.get("force_fit_industry"),
+        "Physical Stores": lead.get("physical_stores"),
+        "Icebreaker": lead.get("icebreaker"),
+        "Icebreaker Temp": lead.get("icebreaker"),
+        "Formal Last Name (DE)": _formal_de(lead),
         "Company HQ City": lead.get("hq_city"),
         "Company HQ Country": lead.get("hq_country"),
         "Company Description": lead.get("description"),

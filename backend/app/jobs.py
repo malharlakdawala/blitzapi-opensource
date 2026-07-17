@@ -240,7 +240,7 @@ class JobManager:
         if deliverable:
             meta["phase"] = "normalize"
             self._save(job_id)
-            await self._batch_normalize(llm, deliverable)
+            await self._batch_normalize(llm, cfg, deliverable)
         self._apply_social_proof(cfg, leads)
 
         # 4) post-fetch filters (exact size / keywords-exclude / cities) — Manual_Review exempt
@@ -426,23 +426,30 @@ class JobManager:
 
         await asyncio.gather(*(classify_chunk(c) for c in chunks))
 
-    async def _batch_normalize(self, llm, leads: list[dict]) -> None:
-        """One LLM call per ~10 deliverable leads -> gender, cleaned title (+plural), B2B/B2C,
-        department, cleaned industry. Best-effort; silent on LLM failure."""
-        BATCH = 10
+    async def _batch_normalize(self, llm, cfg, leads: list[dict]) -> None:
+        """One LLM call per ~8 deliverable leads -> gender, cleaned title (+plural), B2B/B2C,
+        department, cleaned industry, physical_stores, force-fit industry, and an icebreaker.
+        Best-effort; silent on LLM failure."""
+        ff = cfg.forcefit_industries or []
+        ff_line = (f"Force-fit industries (pick EXACTLY one per lead, or 'Fallback'): {ff}.\n" if ff else "")
+        BATCH = 8
         chunks = [leads[i:i + BATCH] for i in range(0, len(leads), BATCH)]
         sem = asyncio.Semaphore(4)
 
         async def do(chunk):
             listing = "\n".join(
                 f"{j}. name={l.get('first_name','')} {l.get('last_name','')}; title={l.get('title','')}; "
-                f"company={l.get('company','')}; industry={l.get('industry','')}"
+                f"company={l.get('company','')}; industry={l.get('industry','')}; "
+                f"about={(l.get('description') or '')[:180]}"
                 for j, l in enumerate(chunk))
             user = (
-                "Normalize each numbered B2B lead.\n" + listing + "\n\n"
+                ff_line + "For each numbered B2B lead return normalized fields.\n" + listing + "\n\n"
                 'Return {"results":[{"i":0,"gender":"male|female|unknown","title_clean":"short canonical title",'
                 '"title_plural":"lowercase plural of the title","b2b_b2c":"B2B|B2C|unknown",'
-                '"department":"e.g. Finance / Marketing / Operations","industry":"clean industry label"}]}'
+                '"department":"e.g. Finance / Marketing / Operations","industry":"clean industry label",'
+                '"physical_stores":"yes|no|unknown",'
+                + ('"force_fit":"one of the force-fit industries or Fallback",' if ff else '')
+                + '"icebreaker":"one friendly, specific sentence referencing their company (no greeting)"}]}'
             )
             try:
                 async with sem:
@@ -456,18 +463,18 @@ class JobManager:
                 if not (isinstance(idx, int) and 0 <= idx < len(chunk)):
                     continue
                 l = chunk[idx]
-                if obj.get("gender"):
-                    l["gender"] = obj["gender"]
-                if obj.get("title_clean"):
-                    l["title_clean"] = obj["title_clean"]
-                if obj.get("title_plural"):
-                    l["title_plural"] = obj["title_plural"]
-                if obj.get("b2b_b2c"):
-                    l["b2b_b2c"] = obj["b2b_b2c"]
+                for k_src, k_dst in [("gender", "gender"), ("title_clean", "title_clean"),
+                                     ("title_plural", "title_plural"), ("b2b_b2c", "b2b_b2c"),
+                                     ("physical_stores", "physical_stores"), ("icebreaker", "icebreaker")]:
+                    if obj.get(k_src):
+                        l[k_dst] = obj[k_src]
                 if obj.get("department") and not l.get("job_function"):
                     l["job_function"] = obj["department"]
                 if obj.get("industry") and not l.get("industry"):
                     l["industry_clean"] = obj["industry"]
+                if ff and obj.get("force_fit"):
+                    l["force_fit_industry"] = obj["force_fit"]
+                    l["target_industry"] = obj["force_fit"]
 
         await asyncio.gather(*(do(c) for c in chunks))
 
@@ -477,8 +484,8 @@ class JobManager:
         if not smap and not fb:
             return
         for l in leads:
-            ind = (l.get("industry_clean") or l.get("industry") or "").lower()
-            l["social_proof"] = smap.get(ind, fb)
+            key = (l.get("force_fit_industry") or l.get("industry_clean") or l.get("industry") or "").lower()
+            l["social_proof"] = smap.get(key, fb)
 
     def _finalize_score(self, cfg, lead, title_cache) -> None:
         title = lead.get("title") or ""

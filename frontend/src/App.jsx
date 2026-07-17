@@ -37,7 +37,19 @@ export default function App() {
   const [blk, setBlk] = useState({ configured: false, tabs: [] });
   const [selBlk, setSelBlk] = useState([]);
   const [adv, setAdv] = useState(false);
+  const [forcefit, setForcefit] = useState([]);
+  const [spMap, setSpMap] = useState("");
+  const [spFallback, setSpFallback] = useState("");
   const [err, setErr] = useState("");
+
+  const parseSpMap = (s) => {
+    const m = {};
+    (s || "").split(/\n/).forEach((line) => {
+      const idx = line.search(/[=:]/);
+      if (idx > 0) { const k = line.slice(0, idx).trim(); const v = line.slice(idx + 1).trim(); if (k && v) m[k] = v; }
+    });
+    return m;
+  };
 
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
@@ -105,9 +117,12 @@ export default function App() {
   });
 
   const startPull = () => run("pull", async () => {
+    if (!forcefit.length) return setErr("Force-fit industries are required before running a pull.");
+    if (!spFallback.trim()) return setErr("Social proof (fallback) is required before running a pull.");
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
       client, client_blocklists: selBlk, enrich_colleagues: true,
+      forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
     });
     setJob({ id: job_id, status: "queued" });
     const poll = setInterval(async () => {
@@ -206,6 +221,14 @@ export default function App() {
           <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
           <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
           <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
+
+          <h3>🎯 Campaign &amp; enrichment <span className="req">required</span></h3>
+          <label>Force-fit industries <span className="req">*</span></label>
+          <MultiSelect options={enums?.industries || []} value={forcefit} onChange={setForcefit} placeholder="Target industries to classify each lead into…" />
+          <label>Social proof per industry <span className="hint">Industry = proof, one per line</span></label>
+          <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />
+          <label>Social proof fallback <span className="req">*</span></label>
+          <input placeholder="used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
 
           <button className="advtoggle" onClick={() => setAdv(!adv)}>{adv ? "▾" : "▸"} ⚙ Advanced filters (every Blitz field)</button>
           {adv && (

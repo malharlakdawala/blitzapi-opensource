@@ -11,6 +11,7 @@
 .nlbox textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 13px; font-family: inherit; }
 button.sm { padding: 6px 12px; font-size: 12px; margin-top: 6px; }
 .hint { font-size: 10px; color: var(--grey); font-weight: 400; margin-left: 6px; }
+.req { font-size: 10px; color: var(--red); font-weight: 700; margin-left: 4px; }
 .muted { font-size: 12px; color: var(--grey); font-style: italic; margin: 4px 0; }
 .empty { color: var(--grey); font-size: 14px; padding: 30px; text-align: center; background: #fff; border: 1px dashed var(--border); border-radius: 10px; }
 
