@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lead Sheet Auditor</title>
+<script>
+/* PapaParse 5.4.1 (MIT) — inlined so this file works fully offline */
+/* @license
+Papa Parse
+v5.4.1
+https://github.com/mholt/PapaParse
+License: MIT
+*/
+!function(e,t){"function"==typeof define&&define.amd?define([],t):"object"==typeof module&&"undefined"!=typeof exports?module.exports=t():e.Papa=t()}(this,function s(){"use strict";var f="undefined"!=typeof self?self:"undefined"!=typeof window?window:void 0!==f?f:{};var n=!f.document&&!!f.postMessage,o=f.IS_PAPA_WORKER||!1,a={},u=0,b={parse:function(e,t){var r=(t=t||{}).dynamicTyping||!1;J(r)&&(t.dynamicTypingFunction=r,r={});if(t.dynamicTyping=r,t.transform=!!J(t.transform)&&t.transform,t.worker&&b.WORKERS_SUPPORTED){var i=function(){if(!b.WORKERS_SUPPORTED)return!1;var e=(r=f.URL||f.webkitURL||null,i=s.toString(),b.BLOB_URL||(b.BLOB_URL=r.createObjectURL(new Blob(["var global = (function() { if (typeof self !== 'undefined') { return self; } if (typeof window !== 'undefined') { return window; } if (typeof global !== 'undefined') { return global; } return {}; })(); global.IS_PAPA_WORKER=true; ","(",i,")();"],{type:"text/javascript"})))),t=new f.Worker(e);var r,i;return t.onmessage=_,t.id=u++,a[t.id]=t}();return i.userStep=t.step,i.userChunk=t.chunk,i.userComplete=t.complete,i.userError=t.error,t.step=J(t.step),t.chunk=J(t.chunk),t.complete=J(t.complete),t.error=J(t.error),delete t.worker,void i.postMessage({input:e,config:t,workerId:i.id})}var n=null;b.NODE_STREAM_INPUT,"string"==typeof e?(e=function(e){if(65279===e.charCodeAt(0))return e.slice(1);return e}(e),n=t.download?new l(t):new p(t)):!0===e.readable&&J(e.read)&&J(e.on)?n=new g(t):(f.File&&e instanceof File||e instanceof Object)&&(n=new c(t));return n.stream(e)},unparse:function(e,t){var n=!1,_=!0,m=",",y="\r\n",s='"',a=s+s,r=!1,i=null,o=!1;!function(){if("object"!=typeof t)return;"string"!=typeof t.delimiter||b.BAD_DELIMITERS.filter(function(e){return-1!==t.delimiter.indexOf(e)}).length||(m=t.delimiter);("boolean"==typeof t.quotes||"function"==typeof t.quotes||Array.isArray(t.quotes))&&(n=t.quotes);"boolean"!=typeof t.skipEmptyLines&&"string"!=typeof t.skipEmptyLines||(r=t.skipEmptyLines);"string"==typeof t.newline&&(y=t.newline);"string"==typeof t.quoteChar&&(s=t.quoteChar);"boolean"==typeof t.header&&(_=t.header);if(Array.isArray(t.columns)){if(0===t.columns.length)throw new Error("Option columns is empty");i=t.columns}void 0!==t.escapeChar&&(a=t.escapeChar+s);("boolean"==typeof t.escapeFormulae||t.escapeFormulae instanceof RegExp)&&(o=t.escapeFormulae instanceof RegExp?t.escapeFormulae:/^[=+\-@\t\r].*$/)}();var u=new RegExp(Q(s),"g");"string"==typeof e&&(e=JSON.parse(e));if(Array.isArray(e)){if(!e.length||Array.isArray(e[0]))return h(null,e,r);if("object"==typeof e[0])return h(i||Object.keys(e[0]),e,r)}else if("object"==typeof e)return"string"==typeof e.data&&(e.data=JSON.parse(e.data)),Array.isArray(e.data)&&(e.fields||(e.fields=e.meta&&e.meta.fields||i),e.fields||(e.fields=Array.isArray(e.data[0])?e.fields:"object"==typeof e.data[0]?Object.keys(e.data[0]):[]),Array.isArray(e.data[0])||"object"==typeof e.data[0]||(e.data=[e.data])),h(e.fields||[],e.data||[],r);throw new Error("Unable to serialize unrecognized input");function h(e,t,r){var i="";"string"==typeof e&&(e=JSON.parse(e)),"string"==typeof t&&(t=JSON.parse(t));var n=Array.isArray(e)&&0<e.length,s=!Array.isArray(t[0]);if(n&&_){for(var a=0;a<e.length;a++)0<a&&(i+=m),i+=v(e[a],a);0<t.length&&(i+=y)}for(var o=0;o<t.length;o++){var u=n?e.length:t[o].length,h=!1,f=n?0===Object.keys(t[o]).length:0===t[o].length;if(r&&!n&&(h="greedy"===r?""===t[o].join("").trim():1===t[o].length&&0===t[o][0].length),"greedy"===r&&n){for(var d=[],l=0;l<u;l++){var c=s?e[l]:l;d.push(t[o][c])}h=""===d.join("").trim()}if(!h){for(var p=0;p<u;p++){0<p&&!f&&(i+=m);var g=n&&s?e[p]:p;i+=v(t[o][g],p)}o<t.length-1&&(!r||0<u&&!f)&&(i+=y)}}return i}function v(e,t){if(null==e)return"";if(e.constructor===Date)return JSON.stringify(e).slice(1,25);var r=!1;o&&"string"==typeof e&&o.test(e)&&(e="'"+e,r=!0);var i=e.toString().replace(u,a);return(r=r||!0===n||"function"==typeof n&&n(e,t)||Array.isArray(n)&&n[t]||function(e,t){for(var r=0;r<t.length;r++)if(-1<e.indexOf(t[r]))return!0;return!1}(i,b.BAD_DELIMITERS)||-1<i.indexOf(m)||" "===i.charAt(0)||" "===i.charAt(i.length-1))?s+i+s:i}}};if(b.RECORD_SEP=String.fromCharCode(30),b.UNIT_SEP=String.fromCharCode(31),b.BYTE_ORDER_MARK="\ufeff",b.BAD_DELIMITERS=["\r","\n",'"',b.BYTE_ORDER_MARK],b.WORKERS_SUPPORTED=!n&&!!f.Worker,b.NODE_STREAM_INPUT=1,b.LocalChunkSize=10485760,b.RemoteChunkSize=5242880,b.DefaultDelimiter=",",b.Parser=E,b.ParserHandle=r,b.NetworkStreamer=l,b.FileStreamer=c,b.StringStreamer=p,b.ReadableStreamStreamer=g,f.jQuery){var d=f.jQuery;d.fn.parse=function(o){var r=o.config||{},u=[];return this.each(function(e){if(!("INPUT"===d(this).prop("tagName").toUpperCase()&&"file"===d(this).attr("type").toLowerCase()&&f.FileReader)||!this.files||0===this.files.length)return!0;for(var t=0;t<this.files.length;t++)u.push({file:this.files[t],inputElem:this,instanceConfig:d.extend({},r)})}),e(),this;function e(){if(0!==u.length){var e,t,r,i,n=u[0];if(J(o.before)){var s=o.before(n.file,n.inputElem);if("object"==typeof s){if("abort"===s.action)return e="AbortError",t=n.file,r=n.inputElem,i=s.reason,void(J(o.error)&&o.error({name:e},t,r,i));if("skip"===s.action)return void h();"object"==typeof s.config&&(n.instanceConfig=d.extend(n.instanceConfig,s.config))}else if("skip"===s)return void h()}var a=n.instanceConfig.complete;n.instanceConfig.complete=function(e){J(a)&&a(e,n.file,n.inputElem),h()},b.parse(n.file,n.instanceConfig)}else J(o.complete)&&o.complete()}function h(){u.splice(0,1),e()}}}function h(e){this._handle=null,this._finished=!1,this._completed=!1,this._halted=!1,this._input=null,this._baseIndex=0,this._partialLine="",this._rowCount=0,this._start=0,this._nextChunk=null,this.isFirstChunk=!0,this._completeResults={data:[],errors:[],meta:{}},function(e){var t=w(e);t.chunkSize=parseInt(t.chunkSize),e.step||e.chunk||(t.chunkSize=null);this._handle=new r(t),(this._handle.streamer=this)._config=t}.call(this,e),this.parseChunk=function(e,t){if(this.isFirstChunk&&J(this._config.beforeFirstChunk)){var r=this._config.beforeFirstChunk(e);void 0!==r&&(e=r)}this.isFirstChunk=!1,this._halted=!1;var i=this._partialLine+e;this._partialLine="";var n=this._handle.parse(i,this._baseIndex,!this._finished);if(!this._handle.paused()&&!this._handle.aborted()){var s=n.meta.cursor;this._finished||(this._partialLine=i.substring(s-this._baseIndex),this._baseIndex=s),n&&n.data&&(this._rowCount+=n.data.length);var a=this._finished||this._config.preview&&this._rowCount>=this._config.preview;if(o)f.postMessage({results:n,workerId:b.WORKER_ID,finished:a});else if(J(this._config.chunk)&&!t){if(this._config.chunk(n,this._handle),this._handle.paused()||this._handle.aborted())return void(this._halted=!0);n=void 0,this._completeResults=void 0}return this._config.step||this._config.chunk||(this._completeResults.data=this._completeResults.data.concat(n.data),this._completeResults.errors=this._completeResults.errors.concat(n.errors),this._completeResults.meta=n.meta),this._completed||!a||!J(this._config.complete)||n&&n.meta.aborted||(this._config.complete(this._completeResults,this._input),this._completed=!0),a||n&&n.meta.paused||this._nextChunk(),n}this._halted=!0},this._sendError=function(e){J(this._config.error)?this._config.error(e):o&&this._config.error&&f.postMessage({workerId:b.WORKER_ID,error:e,finished:!1})}}function l(e){var i;(e=e||{}).chunkSize||(e.chunkSize=b.RemoteChunkSize),h.call(this,e),this._nextChunk=n?function(){this._readChunk(),this._chunkLoaded()}:function(){this._readChunk()},this.stream=function(e){this._input=e,this._nextChunk()},this._readChunk=function(){if(this._finished)this._chunkLoaded();else{if(i=new XMLHttpRequest,this._config.withCredentials&&(i.withCredentials=this._config.withCredentials),n||(i.onload=v(this._chunkLoaded,this),i.onerror=v(this._chunkError,this)),i.open(this._config.downloadRequestBody?"POST":"GET",this._input,!n),this._config.downloadRequestHeaders){var e=this._config.downloadRequestHeaders;for(var t in e)i.setRequestHeader(t,e[t])}if(this._config.chunkSize){var r=this._start+this._config.chunkSize-1;i.setRequestHeader("Range","bytes="+this._start+"-"+r)}try{i.send(this._config.downloadRequestBody)}catch(e){this._chunkError(e.message)}n&&0===i.status&&this._chunkError()}},this._chunkLoaded=function(){4===i.readyState&&(i.status<200||400<=i.status?this._chunkError():(this._start+=this._config.chunkSize?this._config.chunkSize:i.responseText.length,this._finished=!this._config.chunkSize||this._start>=function(e){var t=e.getResponseHeader("Content-Range");if(null===t)return-1;return parseInt(t.substring(t.lastIndexOf("/")+1))}(i),this.parseChunk(i.responseText)))},this._chunkError=function(e){var t=i.statusText||e;this._sendError(new Error(t))}}function c(e){var i,n;(e=e||{}).chunkSize||(e.chunkSize=b.LocalChunkSize),h.call(this,e);var s="undefined"!=typeof FileReader;this.stream=function(e){this._input=e,n=e.slice||e.webkitSlice||e.mozSlice,s?((i=new FileReader).onload=v(this._chunkLoaded,this),i.onerror=v(this._chunkError,this)):i=new FileReaderSync,this._nextChunk()},this._nextChunk=function(){this._finished||this._config.preview&&!(this._rowCount<this._config.preview)||this._readChunk()},this._readChunk=function(){var e=this._input;if(this._config.chunkSize){var t=Math.min(this._start+this._config.chunkSize,this._input.size);e=n.call(e,this._start,t)}var r=i.readAsText(e,this._config.encoding);s||this._chunkLoaded({target:{result:r}})},this._chunkLoaded=function(e){this._start+=this._config.chunkSize,this._finished=!this._config.chunkSize||this._start>=this._input.size,this.parseChunk(e.target.result)},this._chunkError=function(){this._sendError(i.error)}}function p(e){var r;h.call(this,e=e||{}),this.stream=function(e){return r=e,this._nextChunk()},this._nextChunk=function(){if(!this._finished){var e,t=this._config.chunkSize;return t?(e=r.substring(0,t),r=r.substring(t)):(e=r,r=""),this._finished=!r,this.parseChunk(e)}}}function g(e){h.call(this,e=e||{});var t=[],r=!0,i=!1;this.pause=function(){h.prototype.pause.apply(this,arguments),this._input.pause()},this.resume=function(){h.prototype.resume.apply(this,arguments),this._input.resume()},this.stream=function(e){this._input=e,this._input.on("data",this._streamData),this._input.on("end",this._streamEnd),this._input.on("error",this._streamError)},this._checkIsFinished=function(){i&&1===t.length&&(this._finished=!0)},this._nextChunk=function(){this._checkIsFinished(),t.length?this.parseChunk(t.shift()):r=!0},this._streamData=v(function(e){try{t.push("string"==typeof e?e:e.toString(this._config.encoding)),r&&(r=!1,this._checkIsFinished(),this.parseChunk(t.shift()))}catch(e){this._streamError(e)}},this),this._streamError=v(function(e){this._streamCleanUp(),this._sendError(e)},this),this._streamEnd=v(function(){this._streamCleanUp(),i=!0,this._streamData("")},this),this._streamCleanUp=v(function(){this._input.removeListener("data",this._streamData),this._input.removeListener("end",this._streamEnd),this._input.removeListener("error",this._streamError)},this)}function r(m){var a,o,u,i=Math.pow(2,53),n=-i,s=/^\s*-?(\d+\.?|\.\d+|\d+\.\d+)([eE][-+]?\d+)?\s*$/,h=/^((\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d+([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z)))$/,t=this,r=0,f=0,d=!1,e=!1,l=[],c={data:[],errors:[],meta:{}};if(J(m.step)){var p=m.step;m.step=function(e){if(c=e,_())g();else{if(g(),0===c.data.length)return;r+=e.data.length,m.preview&&r>m.preview?o.abort():(c.data=c.data[0],p(c,t))}}}function y(e){return"greedy"===m.skipEmptyLines?""===e.join("").trim():1===e.length&&0===e[0].length}function g(){return c&&u&&(k("Delimiter","UndetectableDelimiter","Unable to auto-detect delimiting character; defaulted to '"+b.DefaultDelimiter+"'"),u=!1),m.skipEmptyLines&&(c.data=c.data.filter(function(e){return!y(e)})),_()&&function(){if(!c)return;function e(e,t){J(m.transformHeader)&&(e=m.transformHeader(e,t)),l.push(e)}if(Array.isArray(c.data[0])){for(var t=0;_()&&t<c.data.length;t++)c.data[t].forEach(e);c.data.splice(0,1)}else c.data.forEach(e)}(),function(){if(!c||!m.header&&!m.dynamicTyping&&!m.transform)return c;function e(e,t){var r,i=m.header?{}:[];for(r=0;r<e.length;r++){var n=r,s=e[r];m.header&&(n=r>=l.length?"__parsed_extra":l[r]),m.transform&&(s=m.transform(s,n)),s=v(n,s),"__parsed_extra"===n?(i[n]=i[n]||[],i[n].push(s)):i[n]=s}return m.header&&(r>l.length?k("FieldMismatch","TooManyFields","Too many fields: expected "+l.length+" fields but parsed "+r,f+t):r<l.length&&k("FieldMismatch","TooFewFields","Too few fields: expected "+l.length+" fields but parsed "+r,f+t)),i}var t=1;!c.data.length||Array.isArray(c.data[0])?(c.data=c.data.map(e),t=c.data.length):c.data=e(c.data,0);m.header&&c.meta&&(c.meta.fields=l);return f+=t,c}()}function _(){return m.header&&0===l.length}function v(e,t){return r=e,m.dynamicTypingFunction&&void 0===m.dynamicTyping[r]&&(m.dynamicTyping[r]=m.dynamicTypingFunction(r)),!0===(m.dynamicTyping[r]||m.dynamicTyping)?"true"===t||"TRUE"===t||"false"!==t&&"FALSE"!==t&&(function(e){if(s.test(e)){var t=parseFloat(e);if(n<t&&t<i)return!0}return!1}(t)?parseFloat(t):h.test(t)?new Date(t):""===t?null:t):t;var r}function k(e,t,r,i){var n={type:e,code:t,message:r};void 0!==i&&(n.row=i),c.errors.push(n)}this.parse=function(e,t,r){var i=m.quoteChar||'"';if(m.newline||(m.newline=function(e,t){e=e.substring(0,1048576);var r=new RegExp(Q(t)+"([^]*?)"+Q(t),"gm"),i=(e=e.replace(r,"")).split("\r"),n=e.split("\n"),s=1<n.length&&n[0].length<i[0].length;if(1===i.length||s)return"\n";for(var a=0,o=0;o<i.length;o++)"\n"===i[o][0]&&a++;return a>=i.length/2?"\r\n":"\r"}(e,i)),u=!1,m.delimiter)J(m.delimiter)&&(m.delimiter=m.delimiter(e),c.meta.delimiter=m.delimiter);else{var n=function(e,t,r,i,n){var s,a,o,u;n=n||[",","\t","|",";",b.RECORD_SEP,b.UNIT_SEP];for(var h=0;h<n.length;h++){var f=n[h],d=0,l=0,c=0;o=void 0;for(var p=new E({comments:i,delimiter:f,newline:t,preview:10}).parse(e),g=0;g<p.data.length;g++)if(r&&y(p.data[g]))c++;else{var _=p.data[g].length;l+=_,void 0!==o?0<_&&(d+=Math.abs(_-o),o=_):o=_}0<p.data.length&&(l/=p.data.length-c),(void 0===a||d<=a)&&(void 0===u||u<l)&&1.99<l&&(a=d,s=f,u=l)}return{successful:!!(m.delimiter=s),bestDelimiter:s}}(e,m.newline,m.skipEmptyLines,m.comments,m.delimitersToGuess);n.successful?m.delimiter=n.bestDelimiter:(u=!0,m.delimiter=b.DefaultDelimiter),c.meta.delimiter=m.delimiter}var s=w(m);return m.preview&&m.header&&s.preview++,a=e,o=new E(s),c=o.parse(a,t,r),g(),d?{meta:{paused:!0}}:c||{meta:{paused:!1}}},this.paused=function(){return d},this.pause=function(){d=!0,o.abort(),a=J(m.chunk)?"":a.substring(o.getCharIndex())},this.resume=function(){t.streamer._halted?(d=!1,t.streamer.parseChunk(a,!0)):setTimeout(t.resume,3)},this.aborted=function(){return e},this.abort=function(){e=!0,o.abort(),c.meta.aborted=!0,J(m.complete)&&m.complete(c),a=""}}function Q(e){return e.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}function E(j){var z,M=(j=j||{}).delimiter,P=j.newline,U=j.comments,q=j.step,N=j.preview,B=j.fastMode,K=z=void 0===j.quoteChar||null===j.quoteChar?'"':j.quoteChar;if(void 0!==j.escapeChar&&(K=j.escapeChar),("string"!=typeof M||-1<b.BAD_DELIMITERS.indexOf(M))&&(M=","),U===M)throw new Error("Comment character same as delimiter");!0===U?U="#":("string"!=typeof U||-1<b.BAD_DELIMITERS.indexOf(U))&&(U=!1),"\n"!==P&&"\r"!==P&&"\r\n"!==P&&(P="\n");var W=0,H=!1;this.parse=function(i,t,r){if("string"!=typeof i)throw new Error("Input must be a string");var n=i.length,e=M.length,s=P.length,a=U.length,o=J(q),u=[],h=[],f=[],d=W=0;if(!i)return L();if(j.header&&!t){var l=i.split(P)[0].split(M),c=[],p={},g=!1;for(var _ in l){var m=l[_];J(j.transformHeader)&&(m=j.transformHeader(m,_));var y=m,v=p[m]||0;for(0<v&&(g=!0,y=m+"_"+v),p[m]=v+1;c.includes(y);)y=y+"_"+v;c.push(y)}if(g){var k=i.split(P);k[0]=c.join(M),i=k.join(P)}}if(B||!1!==B&&-1===i.indexOf(z)){for(var b=i.split(P),E=0;E<b.length;E++){if(f=b[E],W+=f.length,E!==b.length-1)W+=P.length;else if(r)return L();if(!U||f.substring(0,a)!==U){if(o){if(u=[],I(f.split(M)),F(),H)return L()}else I(f.split(M));if(N&&N<=E)return u=u.slice(0,N),L(!0)}}return L()}for(var w=i.indexOf(M,W),R=i.indexOf(P,W),C=new RegExp(Q(K)+Q(z),"g"),S=i.indexOf(z,W);;)if(i[W]!==z)if(U&&0===f.length&&i.substring(W,W+a)===U){if(-1===R)return L();W=R+s,R=i.indexOf(P,W),w=i.indexOf(M,W)}else if(-1!==w&&(w<R||-1===R))f.push(i.substring(W,w)),W=w+e,w=i.indexOf(M,W);else{if(-1===R)break;if(f.push(i.substring(W,R)),D(R+s),o&&(F(),H))return L();if(N&&u.length>=N)return L(!0)}else for(S=W,W++;;){if(-1===(S=i.indexOf(z,S+1)))return r||h.push({type:"Quotes",code:"MissingQuotes",message:"Quoted field unterminated",row:u.length,index:W}),T();if(S===n-1)return T(i.substring(W,S).replace(C,z));if(z!==K||i[S+1]!==K){if(z===K||0===S||i[S-1]!==K){-1!==w&&w<S+1&&(w=i.indexOf(M,S+1)),-1!==R&&R<S+1&&(R=i.indexOf(P,S+1));var O=A(-1===R?w:Math.min(w,R));if(i.substr(S+1+O,e)===M){f.push(i.substring(W,S).replace(C,z)),i[W=S+1+O+e]!==z&&(S=i.indexOf(z,W)),w=i.indexOf(M,W),R=i.indexOf(P,W);break}var x=A(R);if(i.substring(S+1+x,S+1+x+s)===P){if(f.push(i.substring(W,S).replace(C,z)),D(S+1+x+s),w=i.indexOf(M,W),S=i.indexOf(z,W),o&&(F(),H))return L();if(N&&u.length>=N)return L(!0);break}h.push({type:"Quotes",code:"InvalidQuotes",message:"Trailing quote on quoted field is malformed",row:u.length,index:W}),S++}}else S++}return T();function I(e){u.push(e),d=W}function A(e){var t=0;if(-1!==e){var r=i.substring(S+1,e);r&&""===r.trim()&&(t=r.length)}return t}function T(e){return r||(void 0===e&&(e=i.substring(W)),f.push(e),W=n,I(f),o&&F()),L()}function D(e){W=e,I(f),f=[],R=i.indexOf(P,W)}function L(e){return{data:u,errors:h,meta:{delimiter:M,linebreak:P,aborted:H,truncated:!!e,cursor:d+(t||0)}}}function F(){q(L()),u=[],h=[]}},this.abort=function(){H=!0},this.getCharIndex=function(){return W}}function _(e){var t=e.data,r=a[t.workerId],i=!1;if(t.error)r.userError(t.error,t.file);else if(t.results&&t.results.data){var n={abort:function(){i=!0,m(t.workerId,{data:[],errors:[],meta:{aborted:!0}})},pause:y,resume:y};if(J(r.userStep)){for(var s=0;s<t.results.data.length&&(r.userStep({data:t.results.data[s],errors:t.results.errors,meta:t.results.meta},n),!i);s++);delete t.results}else J(r.userChunk)&&(r.userChunk(t.results,n,t.file),delete t.results)}t.finished&&!i&&m(t.workerId,t.results)}function m(e,t){var r=a[e];J(r.userComplete)&&r.userComplete(t),r.terminate(),delete a[e]}function y(){throw new Error("Not implemented.")}function w(e){if("object"!=typeof e||null===e)return e;var t=Array.isArray(e)?[]:{};for(var r in e)t[r]=w(e[r]);return t}function v(e,t){return function(){e.apply(t,arguments)}}function J(e){return"function"==typeof e}return o&&(f.onmessage=function(e){var t=e.data;void 0===b.WORKER_ID&&t&&(b.WORKER_ID=t.workerId);if("string"==typeof t.input)f.postMessage({workerId:b.WORKER_ID,results:b.parse(t.input,t.config),finished:!0});else if(f.File&&t.input instanceof File||t.input instanceof Object){var r=b.parse(t.input,t.config);r&&f.postMessage({workerId:b.WORKER_ID,results:r,finished:!0})}}),(l.prototype=Object.create(h.prototype)).constructor=l,(c.prototype=Object.create(h.prototype)).constructor=c,(p.prototype=Object.create(p.prototype)).constructor=p,(g.prototype=Object.create(h.prototype)).constructor=g,b});
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; font-size: 14px; line-height: 1.6; }
+
+  .app-header { background: #0f1117; border-bottom: 1px solid #1e2433; padding: 18px 32px; display: flex; align-items: center; gap: 14px; }
+  .app-header .logo { width: 36px; height: 36px; background: #f59e0b; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .app-header h1 { font-size: 16px; font-weight: 600; color: #f1f5f9; }
+  .app-header p { font-size: 12px; color: #64748b; margin-top: 1px; }
+
+  .main { max-width: 1140px; margin: 0 auto; padding: 28px 24px; }
+
+  .drop-zone { border: 2px dashed #2d3748; border-radius: 12px; padding: 40px 32px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; background: #151820; position: relative; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #f59e0b; background: #1a1e2a; }
+  .drop-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { width: 44px; height: 44px; margin: 0 auto 14px; background: #1e2433; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+  .drop-zone h2 { font-size: 15px; font-weight: 600; color: #e2e8f0; margin-bottom: 5px; }
+  .drop-zone p { font-size: 13px; color: #64748b; }
+  .formats { display: inline-flex; gap: 6px; margin-top: 12px; }
+  .badge-csv { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; background: #1a2744; color: #93c5fd; }
+
+  .legend { background: #151820; border: 1px solid #1e2433; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; }
+  .legend-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; margin-bottom: 10px; }
+  .legend-section { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #334155; margin: 12px 0 8px; }
+  .legend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 7px; }
+  .legend-item { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  .dot-critical { background: #f87171; }
+  .dot-warning { background: #fbbf24; }
+  .dot-xref { background: #a78bfa; }
+  .legend-item .lbl { color: #94a3b8; line-height: 1.5; }
+  .legend-item .lbl strong { color: #e2e8f0; font-weight: 500; }
+
+  .score-bands { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid #1e2433; }
+  .score-band { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+  .score-swatch { width: 28px; height: 14px; border-radius: 3px; }
+  .score-band .lbl { color: #94a3b8; }
+  .score-band .lbl strong { font-weight: 500; }
+
+  .results { margin-top: 28px; display: flex; flex-direction: column; gap: 24px; }
+
+  .file-card { background: #151820; border: 1px solid #1e2433; border-radius: 12px; overflow: hidden; }
+  .file-card-header { padding: 14px 20px; border-bottom: 1px solid #1e2433; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .file-name { font-size: 14px; font-weight: 600; color: #f1f5f9; }
+  .file-info { display: flex; align-items: center; gap: 10px; }
+  .stats-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .stat-pill { font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; }
+  .stat-pill.clean { background: #0f2d1a; color: #4ade80; border: 1px solid #166534; }
+  .stat-pill.has-issues { background: #2d1515; color: #f87171; border: 1px solid #7f1d1d; }
+  .stat-pill.total { background: #1e2433; color: #94a3b8; border: 1px solid #2d3748; }
+  .remove-btn { background: transparent; border: 1px solid #2d3748; color: #64748b; font-size: 11px; width: 24px; height: 24px; border-radius: 6px; cursor: pointer; line-height: 1; transition: all 0.15s; }
+  .remove-btn:hover { background: #2d1515; border-color: #7f1d1d; color: #f87171; }
+
+  .scan-confirmation { padding: 9px 20px; border-bottom: 1px solid #1e2433; background: #0d1f10; font-size: 12px; color: #86efac; display: flex; align-items: center; gap: 8px; }
+  .scan-confirmation strong { color: #4ade80; font-weight: 600; }
+
+  .dist-bar-row { padding: 12px 20px; border-bottom: 1px solid #1e2433; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .dist-segment { height: 8px; border-radius: 2px; min-width: 4px; transition: width 0.3s; }
+  .dist-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-left: 8px; }
+  .dist-item { font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 5px; }
+  .dist-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  .issue-breakdown { padding: 10px 20px; border-bottom: 1px solid #1e2433; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .issue-breakdown .bd-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; margin-right: 4px; }
+
+  .columns-detected { padding: 10px 20px; border-bottom: 1px solid #1e2433; font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .columns-detected span { color: #94a3b8; }
+  .columns-detected strong { color: #f59e0b; font-weight: 500; }
+  .col-missing { color: #f87171; }
+
+  .no-issues { padding: 22px 20px; display: flex; align-items: center; gap: 10px; color: #4ade80; font-size: 13px; }
+
+  .truncate-note { padding: 9px 20px; border-top: 1px solid #1e2433; font-size: 11px; color: #64748b; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { background: #0f1117; padding: 8px 12px; text-align: left; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; border-bottom: 1px solid #1e2433; white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid #1a1e2a; }
+  tbody tr:hover { background: #1a1e2a; }
+  tbody td { padding: 8px 12px; color: #cbd5e1; vertical-align: middle; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Consolas', 'Fira Code', monospace; font-size: 11px; }
+  tbody td.row-num { color: #475569; font-size: 11px; width: 44px; }
+  tbody td.issues-cell { max-width: 320px; white-space: normal; font-family: inherit; }
+  tbody td.score-cell { width: 80px; font-family: inherit; }
+  .cell-empty { color: #475569; font-style: italic; font-family: inherit; }
+
+  .score-badge { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 3px 0; border-radius: 5px; font-size: 11px; font-weight: 700; font-family: 'Segoe UI', sans-serif; }
+  .score-high-risk { background: #2d1515; color: #f87171; border: 1px solid #7f1d1d; }
+  .score-review    { background: #2d1d0a; color: #f97316; border: 1px solid #7c2d12; }
+  .score-low-risk  { background: #2d2415; color: #fbbf24; border: 1px solid #78350f; }
+  .score-clean     { background: #0f2d1a; color: #4ade80; border: 1px solid #166534; }
+
+  .issue-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .issue-tag { font-family: 'Segoe UI', system-ui, sans-serif; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 3px; white-space: nowrap; }
+  .issue-tag.critical { background: #2d1515; color: #f87171; border: 1px solid #7f1d1d; }
+  .issue-tag.warning  { background: #2d2415; color: #fbbf24; border: 1px solid #78350f; }
+  .issue-tag.xref     { background: #1e1a35; color: #a78bfa; border: 1px solid #4c1d95; }
+
+  .export-row { padding: 12px 20px; border-top: 1px solid #1e2433; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  button.export-btn { background: #1e2433; border: 1px solid #2d3748; color: #e2e8f0; font-size: 12px; font-weight: 500; padding: 7px 14px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 7px; transition: background 0.15s; font-family: inherit; }
+  button.export-btn:hover { background: #2d3748; }
+  button.export-btn.clean-export { border-color: #166534; color: #4ade80; }
+  button.export-btn.clean-export:hover { background: #0f2d1a; }
+
+  .global-summary { background: #151820; border: 1px solid #1e2433; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; display: flex; gap: 24px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .summary-stats { display: flex; gap: 24px; flex-wrap: wrap; }
+  .summary-stat { text-align: center; }
+  .summary-stat .num { font-size: 22px; font-weight: 700; color: #f1f5f9; line-height: 1; }
+  .summary-stat .lbl { font-size: 10px; color: #64748b; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .num.red { color: #f87171; } .num.amber { color: #fbbf24; } .num.orange { color: #f97316; } .num.green { color: #4ade80; }
+
+  .clear-btn { background: transparent; border: 1px solid #2d3748; color: #64748b; font-size: 12px; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .clear-btn:hover { background: #1e2433; color: #e2e8f0; }
+
+  .scan-progress-bar { height: 3px; background: #1e2433; }
+  .scan-progress-fill { height: 100%; background: #f59e0b; width: 0%; transition: width 0.1s ease; }
+  .scan-status { font-size: 12px; color: #94a3b8; display: flex; align-items: center; gap: 7px; }
+  .scan-spinner { width: 12px; height: 12px; border: 2px solid #2d3748; border-top-color: #f59e0b; border-radius: 50%; display: inline-block; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .dev-notes { background: #151820; border: 1px solid #1e2433; border-radius: 10px; margin-bottom: 20px; }
+  .dev-notes summary { padding: 14px 20px; cursor: pointer; font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.06em; list-style: none; display: flex; align-items: center; gap: 8px; }
+  .dev-notes summary::-webkit-details-marker { display: none; }
+  .dev-notes summary::before { content: '▸'; color: #f59e0b; transition: transform 0.15s; }
+  .dev-notes[open] summary::before { transform: rotate(90deg); }
+  .dev-notes summary:hover { color: #e2e8f0; }
+  .dev-body { padding: 0 20px 20px; font-size: 13px; color: #94a3b8; }
+  .dev-body h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; margin: 18px 0 8px; }
+  .dev-body h3:first-child { margin-top: 4px; }
+  .dev-body p { margin-bottom: 8px; line-height: 1.65; }
+  .dev-body ol, .dev-body ul { margin: 0 0 8px 20px; line-height: 1.7; }
+  .dev-body code { background: #1e2433; border: 1px solid #2d3748; border-radius: 4px; padding: 1px 6px; font-family: 'Consolas', 'Fira Code', monospace; font-size: 11px; color: #93c5fd; }
+  .spec-table-wrap { overflow-x: auto; margin-bottom: 8px; }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .spec-table th { background: #0f1117; padding: 7px 10px; text-align: left; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; border-bottom: 1px solid #1e2433; white-space: nowrap; }
+  .spec-table td { padding: 7px 10px; border-bottom: 1px solid #1a1e2a; color: #94a3b8; vertical-align: top; line-height: 1.5; }
+  .spec-table td:first-child { color: #e2e8f0; white-space: nowrap; }
+  .spec-table td.pts { font-weight: 700; white-space: nowrap; }
+  .pts-critical { color: #f87171; } .pts-warning { color: #fbbf24; } .pts-xref { color: #a78bfa; }
+
+  .threshold-bar { padding: 10px 20px; border-bottom: 1px solid #1e2433; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #64748b; }
+  .threshold-bar label { color: #94a3b8; white-space: nowrap; }
+  .threshold-bar input[type=range] { flex: 1; max-width: 160px; accent-color: #f59e0b; }
+  .threshold-val { font-weight: 600; color: #f59e0b; min-width: 32px; }
+  .threshold-desc { color: #475569; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <rect x="3" y="3" width="6" height="6" rx="1.5" fill="#0f1117"/>
+      <rect x="11" y="3" width="6" height="6" rx="1.5" fill="#0f1117"/>
+      <rect x="3" y="11" width="6" height="6" rx="1.5" fill="#0f1117"/>
+      <rect x="11" y="11" width="3" height="6" rx="1.5" fill="#0f1117"/>
+      <rect x="15.5" y="14" width="1.5" height="3" rx="0.75" fill="#0f1117"/>
+    </svg>
+  </div>
+  <div>
+    <h1>Lead Sheet Auditor</h1>
+    <p>Confidence scoring, field validation and cross-reference checks</p>
+  </div>
+</header>
+
+<main class="main">
+
+  <div class="legend">
+    <div class="legend-title">What this checks</div>
+    <div class="legend-section">Name field checks</div>
+    <div class="legend-grid">
+      <div class="legend-item"><div class="dot dot-critical"></div><div class="lbl"><strong>Empty first name</strong> — &minus;50 pts. Personalisation tag will fire blank</div></div>
+      <div class="legend-item"><div class="dot dot-critical"></div><div class="lbl"><strong>Empty last name</strong> — &minus;50 pts. Surname-based tags will break</div></div>
+      <div class="legend-item"><div class="dot dot-warning"></div><div class="lbl"><strong>Full name in first name field</strong> — &minus;20 pts. Space detected, likely pasted incorrectly</div></div>
+      <div class="legend-item"><div class="dot dot-warning"></div><div class="lbl"><strong>First name equals last name</strong> — &minus;20 pts. Copy-paste or export error</div></div>
+      <div class="legend-item"><div class="dot dot-warning"></div><div class="lbl"><strong>First name all caps</strong> — &minus;10 pts. May be surname in wrong column</div></div>
+      <div class="legend-item"><div class="dot dot-warning"></div><div class="lbl"><strong>Single initial only</strong> — &minus;10 pts. Not a usable first name</div></div>
+    </div>
+    <div class="legend-section">Email checks</div>
+    <div class="legend-grid">
+      <div class="legend-item"><div class="dot dot-critical"></div><div class="lbl"><strong>Empty email</strong> — &minus;60 pts. No address to send to</div></div>
+      <div class="legend-item"><div class="dot dot-critical"></div><div class="lbl"><strong>Invalid email format</strong> — &minus;60 pts. Will bounce or be rejected on import</div></div>
+      <div class="legend-item"><div class="dot dot-critical"></div><div class="lbl"><strong>Personal / free email provider</strong> — &minus;60 pts. Gmail, Outlook, Yahoo, iCloud etc. These are not B2B emails</div></div>
+      <div class="legend-item"><div class="dot dot-warning"></div><div class="lbl"><strong>Duplicate email</strong> — &minus;25 pts. Same address appears on multiple rows — will double-contact</div></div>
+      <div class="legend-item"><div class="dot dot-xref"></div><div class="lbl"><strong>No name in email address</strong> — &minus;30 pts. Includes role-based emails like info@ or sales@</div></div>
+      <div class="legend-item"><div class="dot dot-xref"></div><div class="lbl"><strong>Email domain vs website mismatch</strong> — &minus;35 pts. Domain does not match website on same row</div></div>
+      <div class="legend-item"><div class="dot dot-xref"></div><div class="lbl"><strong>Email domain vs company mismatch</strong> — &minus;25 pts. Domain root does not relate to company name</div></div>
+    </div>
+    <div class="legend-section">Cross-reference checks</div>
+    <div class="legend-grid">
+      <div class="legend-item"><div class="dot dot-xref"></div><div class="lbl"><strong>Name vs LinkedIn URL</strong> — &minus;30 pts full mismatch, &minus;15 pts partial</div></div>
+    </div>
+    <div class="score-bands">
+      <div class="score-band"><div class="score-swatch" style="background:#0f2d1a;border:1px solid #166534"></div><div class="lbl"><strong style="color:#4ade80">85–100</strong> <span>Clean</span></div></div>
+      <div class="score-band"><div class="score-swatch" style="background:#2d2415;border:1px solid #78350f"></div><div class="lbl"><strong style="color:#fbbf24">65–84</strong> <span>Low risk — worth a glance</span></div></div>
+      <div class="score-band"><div class="score-swatch" style="background:#2d1d0a;border:1px solid #7c2d12"></div><div class="lbl"><strong style="color:#f97316">40–64</strong> <span>Review needed</span></div></div>
+      <div class="score-band"><div class="score-swatch" style="background:#2d1515;border:1px solid #7f1d1d"></div><div class="lbl"><strong style="color:#f87171">0–39</strong> <span>High risk — likely wrong data</span></div></div>
+    </div>
+  </div>
+
+  <details class="dev-notes">
+    <summary>How it works — developer reference</summary>
+    <div class="dev-body">
+
+      <h3>Overview</h3>
+      <p>Everything runs client-side in this single file — no server, no data leaves the browser. CSV parsing is done by PapaParse (inlined at the top of this file). All audit logic lives in the <code>&lt;script&gt;</code> block at the bottom and is plain JavaScript, so it can be lifted into a backend service as-is.</p>
+
+      <h3>Processing pipeline</h3>
+      <ol>
+        <li><strong>Parse</strong> — CSV/TSV is parsed with PapaParse (delimiter auto-detected); XLSX is read with a small built-in reader (<code>readXlsx()</code>, using the browser's <code>DecompressionStream</code> + <code>DOMParser</code> — no external library, still fully offline). Each worksheet in an XLSX becomes its own audit. All via <code>processFile()</code>.</li>
+        <li><strong>Column detection</strong> — headers are normalised (lowercase, spaces/underscores/hyphens stripped) and matched against synonym lists (<code>FIRST_NAME_KEYS</code>, <code>EMAIL_KEYS</code>, etc. via <code>findCol()</code>). So "First Name", "first_name" and "fname" all map to the same field. Checks for a field only run if its column was detected.</li>
+        <li><strong>Duplicate pre-pass</strong> — all emails are counted (case-insensitive) so duplicates can be flagged on every row they appear on.</li>
+        <li><strong>Per-row audit</strong> — <code>auditRow()</code> runs every check below and collects issues.</li>
+        <li><strong>Scoring</strong> — each row starts at <strong>100</strong> and loses the points listed below per issue (<code>calcScore()</code>, floor of 0). The score maps to a risk band (<code>scoreBand()</code>).</li>
+        <li><strong>Output</strong> — flagged rows (score &lt; 85) are shown worst-first; exports rebuild a CSV with the original lead fields plus <code>Row Number</code>, <code>Confidence Score</code>, <code>Risk Band</code> and <code>Audit Issues</code> columns.</li>
+      </ol>
+
+      <h3>Checks and deductions</h3>
+      <div class="spec-table-wrap">
+      <table class="spec-table">
+        <thead><tr><th>Check</th><th>Code</th><th>Points</th><th>Exact logic</th></tr></thead>
+        <tbody>
+          <tr><td>Empty email</td><td><code>EMPTY_EMAIL</code></td><td class="pts pts-critical">&minus;60</td><td>Email column detected but the cell is blank after trimming. Nothing to send to.</td></tr>
+          <tr><td>Invalid email format</td><td><code>INVALID_EMAIL</code></td><td class="pts pts-critical">&minus;60</td><td>Fails the pattern <code>something@domain.tld</code> (no spaces, exactly one @, a dot plus 2+ letter TLD). Would bounce or be rejected on import.</td></tr>
+          <tr><td>Personal / free email provider</td><td><code>FREE_EMAIL</code></td><td class="pts pts-critical">&minus;60</td><td>Email domain is in the <code>FREE_PROVIDERS</code> list (~90 consumer domains: Gmail, Outlook, Yahoo, iCloud, plus NL/DE/FR/BE/UK ISP domains etc.). Not a B2B address.</td></tr>
+          <tr><td>Empty first name</td><td><code>EMPTY_FIRST</code></td><td class="pts pts-critical">&minus;50</td><td>First-name column detected but blank. A {{first_name}} personalisation tag would fire empty.</td></tr>
+          <tr><td>Empty last name</td><td><code>EMPTY_LAST</code></td><td class="pts pts-critical">&minus;50</td><td>Last-name column detected but blank.</td></tr>
+          <tr><td>Email domain ≠ website</td><td><code>DOMAIN_SITE_MISMATCH</code></td><td class="pts pts-xref">&minus;35</td><td>Email domain compared against the row's website column, after stripping protocol, <code>www.</code> and paths. Any difference flags — likely wrong contact attached to the company.</td></tr>
+          <tr><td>Name not in email address</td><td><code>EMAIL_NAME_MISMATCH</code></td><td class="pts pts-xref">&minus;30</td><td>Neither first nor last name appears in the part before the @ (dots, hyphens, digits ignored). Catches role addresses like info@ / sales@. <em>Exception:</em> skipped when the LinkedIn URL confirms the name — then the email just uses a different format (e.g. initials).</td></tr>
+          <tr><td>Name ≠ LinkedIn URL</td><td><code>LI_MISMATCH</code> / <code>LI_PARTIAL</code></td><td class="pts pts-xref">&minus;30 / &minus;15</td><td>The <code>/in/&lt;slug&gt;</code> part of the URL is split on hyphens and compared to first + last name with prefix matching. Neither matching = full mismatch (&minus;30), one matching = partial (&minus;15).</td></tr>
+          <tr><td>Duplicate email</td><td><code>DUPE_EMAIL</code></td><td class="pts pts-warning">&minus;25</td><td>Same address (case-insensitive) appears on more than one row in the file. Flagged on every occurrence with the count — would double-contact the lead.</td></tr>
+          <tr><td>Email domain ≠ company name</td><td><code>EMAIL_COMPANY_MISMATCH</code></td><td class="pts pts-xref">&minus;25</td><td>Fuzzy check: legal suffixes (BV, Ltd, Inc, GmbH…) and punctuation are stripped from the company name (<code>normCompany()</code>), then the domain root must appear in it, or its first 5 chars in the domain. Weakest signal, hence the lower weight.</td></tr>
+          <tr><td>Full name in first-name field</td><td><code>FULL_IN_FIRST</code></td><td class="pts pts-warning">&minus;20</td><td>First-name cell contains a space — a full name was likely pasted in.</td></tr>
+          <tr><td>First name = last name</td><td><code>DUPE</code></td><td class="pts pts-warning">&minus;20</td><td>Both cells identical (case-insensitive). Copy-paste or export error.</td></tr>
+          <tr><td>First name all caps</td><td><code>ALL_CAPS</code></td><td class="pts pts-warning">&minus;10</td><td>2+ characters, entirely uppercase (Unicode-aware, so JOSÉ is caught). Often a surname in the wrong column.</td></tr>
+          <tr><td>Single initial</td><td><code>INITIAL</code></td><td class="pts pts-warning">&minus;10</td><td>First name is exactly one character — not usable for personalisation.</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>Weights live in one place — the <code>WEIGHTS</code> object — so tuning the model is a one-line change per check.</p>
+
+      <h3>Risk bands</h3>
+      <div class="spec-table-wrap">
+      <table class="spec-table">
+        <thead><tr><th>Score</th><th>Band</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>85–100</td><td class="pts" style="color:#4ade80">Clean</td><td>Safe to send. Note a row with a single &minus;10 issue scores 90 and still counts as clean by design.</td></tr>
+          <tr><td>65–84</td><td class="pts pts-warning">Low risk</td><td>Worth a glance — one moderate issue.</td></tr>
+          <tr><td>40–64</td><td class="pts" style="color:#f97316">Review</td><td>At least one serious issue; verify before sending.</td></tr>
+          <tr><td>0–39</td><td class="pts pts-critical">High risk</td><td>Multiple or critical failures — likely wrong data.</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>Exports</h3>
+      <ul>
+        <li><strong>Export high risk only</strong> — rows scoring 0–39.</li>
+        <li><strong>Export all flagged</strong> — rows scoring 0–84.</li>
+        <li><strong>Export clean rows</strong> — rows scoring 85–100: the list you'd actually load into a campaign.</li>
+      </ul>
+      <p>All exports are UTF-8 with BOM (Excel-safe for accented names) and normalise column headers to a fixed order: First Name, Last Name, Company Name, Email, Person LinkedIn URL, Website, Contacted, then the audit columns.</p>
+
+      <h3>Porting notes</h3>
+      <ul>
+        <li>The whole audit is pure functions of (row, detected columns) — no DOM or state involved — so <code>auditRow()</code>, <code>calcScore()</code>, <code>scoreBand()</code>, the check functions and the constant lists (<code>WEIGHTS</code>, <code>FREE_PROVIDERS</code>, <code>*_KEYS</code>) can be copied into a Node/backend service unchanged.</li>
+        <li>Only the duplicate-email check needs file-level context (the email count map built in <code>processFile()</code>).</li>
+        <li>Row numbers in results are 1-based spreadsheet rows including the header (data row 1 = row 2), matching what a person sees in Excel/Sheets.</li>
+      </ul>
+
+    </div>
+  </details>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".csv,.tsv,.xlsx" multiple />
+    <div class="drop-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <h2>Drop CSV / TSV / XLSX files here</h2>
+    <p>Or click to browse. Multiple files supported. Every sheet in an XLSX is audited separately.</p>
+    <div class="formats"><span class="badge-csv">CSV</span><span class="badge-csv">TSV</span><span class="badge-csv">XLSX</span></div>
+  </div>
+
+  <div id="resultsArea" class="results" style="display:none;"></div>
+
+</main>
+
+<script>
+// ── Column detection ────────────────────────────────────────────────
+const FIRST_NAME_KEYS = ['first_name','firstname','first name','fname','given_name','given name','forename'];
+const LAST_NAME_KEYS  = ['last_name','lastname','last name','lname','surname','family_name','family name','second_name'];
+const EMAIL_KEYS      = ['email','email_address','e-mail','emailaddress','contact_email','lead_email','work_email'];
+const LINKEDIN_KEYS   = ['person linkedin url','person_linkedin_url','linkedin','linkedin_url','li_url','linkedin url','profileurl','profile_url'];
+const COMPANY_KEYS    = ['company name','company_name','company','organization','organisation','account','account_name'];
+const WEBSITE_KEYS    = ['website','domain','company_website','website_url','web','url','company_url'];
+const CONTACTED_KEYS  = ['contacted','campaign','contacted_campaign','campaign_name','outreach','sequence'];
+
+// ── Personal / free email providers ────────────────────────────────
+const FREE_PROVIDERS = new Set([
+  'gmail.com','googlemail.com','yahoo.com','yahoo.co.uk','yahoo.fr','yahoo.de','yahoo.nl',
+  'yahoo.es','yahoo.it','yahoo.com.au','yahoo.ca','yahoo.co.in',
+  'hotmail.com','hotmail.nl','hotmail.co.uk','hotmail.fr','hotmail.de','hotmail.es','hotmail.it',
+  'outlook.com','outlook.nl','outlook.co.uk','outlook.fr','outlook.de','outlook.es',
+  'live.com','live.nl','live.co.uk','live.fr','live.de',
+  'icloud.com','me.com','mac.com',
+  'aol.com','aol.co.uk',
+  'protonmail.com','protonmail.ch','proton.me',
+  'zoho.com','zohomail.com',
+  'yandex.com','yandex.ru','yandex.nl',
+  'mail.com','gmx.com','gmx.net','gmx.de','gmx.nl',
+  'inbox.com','msn.com','passport.com',
+  'web.de','t-online.de','freenet.de','gmx.at',
+  'laposte.net','orange.fr','wanadoo.fr','free.fr','sfr.fr','bbox.fr',
+  'libero.it','virgilio.it','tiscali.it','alice.it',
+  'telenet.be','skynet.be','proximus.be','belgacom.be',
+  'ziggo.nl','kpnmail.nl','planet.nl','hetnet.nl','xs4all.nl','upcmail.nl','chello.nl',
+  'btinternet.com','sky.com','talktalk.net','virgin.net','virginmedia.com',
+  'shaw.ca','rogers.com','bell.net','sympatico.ca',
+  'rediffmail.com','sify.com',
+  'seznam.cz','centrum.cz',
+  'wp.pl','onet.pl','interia.pl',
+  'naver.com','daum.net','hanmail.net',
+  'qq.com','163.com','126.com','sina.com','sohu.com',
+]);
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+
+// ── Scoring weights ─────────────────────────────────────────────────
+const WEIGHTS = {
+  EMPTY_EMAIL:          60,
+  INVALID_EMAIL:        60,
+  FREE_EMAIL:           60,
+  EMPTY_FIRST:          50,
+  EMPTY_LAST:           50,
+  DOMAIN_SITE_MISMATCH: 35,
+  EMAIL_NAME_MISMATCH:  30,
+  LI_MISMATCH:          30,
+  DUPE_EMAIL:           25,
+  EMAIL_COMPANY_MISMATCH: 25,
+  FULL_IN_FIRST:        20,
+  DUPE:                 20,
+  LI_PARTIAL:           15,
+  ALL_CAPS:             10,
+  INITIAL:              10,
+};
+
+// Generic labels per issue code, used for the per-file issue breakdown
+const CODE_LABELS = {
+  EMPTY_EMAIL: 'Empty email', INVALID_EMAIL: 'Invalid email format', FREE_EMAIL: 'Personal email provider',
+  EMPTY_FIRST: 'Empty first name', EMPTY_LAST: 'Empty last name',
+  DOMAIN_SITE_MISMATCH: 'Email domain ≠ website', EMAIL_NAME_MISMATCH: 'No name in email',
+  LI_MISMATCH: 'Name ≠ LinkedIn URL', LI_PARTIAL: 'Partial LinkedIn match',
+  DUPE_EMAIL: 'Duplicate email', EMAIL_COMPANY_MISMATCH: 'Email domain ≠ company',
+  FULL_IN_FIRST: 'Full name in first name', DUPE: 'First = last name',
+  ALL_CAPS: 'All-caps first name', INITIAL: 'Single initial',
+};
+
+function calcScore(issues) {
+  const deduction = issues.reduce((s, iss) => s + (WEIGHTS[iss.code] || 0), 0);
+  return Math.max(0, 100 - deduction);
+}
+
+function scoreBand(score) {
+  if (score >= 85) return { label: 'Clean',    cls: 'score-clean',    color: '#4ade80' };
+  if (score >= 65) return { label: 'Low risk', cls: 'score-low-risk', color: '#fbbf24' };
+  if (score >= 40) return { label: 'Review',   cls: 'score-review',   color: '#f97316' };
+  return               { label: 'High risk', cls: 'score-high-risk', color: '#f87171' };
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────
+function norm(k) { return k.toLowerCase().replace(/[\s_\-]/g,''); }
+function findCol(headers, candidates) {
+  for (const h of headers) if (candidates.some(c => norm(c) === norm(h))) return h;
+  return null;
+}
+function extractEmailLocal(e)  { return (e && e.includes('@')) ? e.split('@')[0].toLowerCase() : null; }
+function extractEmailDomain(e) { return (e && e.includes('@')) ? e.split('@')[1].toLowerCase().trim() : null; }
+function normDomain(raw) {
+  if (!raw) return null;
+  return raw.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].split('?')[0].trim();
+}
+function domainRoot(d) { const c = normDomain(d); return c ? c.split('.')[0] : null; }
+function normCompany(n) {
+  if (!n) return '';
+  return n.toLowerCase()
+    .replace(/\b(bv|nv|ltd|limited|inc|llc|gmbh|ag|sa|sas|srl|plc|corp|co|group|holding|holdings|international|intl|technologies|technology|tech|solutions|services|digital|nederland|netherlands|europe|global)\b/g,'')
+    .replace(/[^a-z0-9]/g,'');
+}
+function b64encode(s) { return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+function b64decode(s) { return new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))); }
+
+// ── Individual checks ───────────────────────────────────────────────
+function checkFreeEmail(email) {
+  const d = extractEmailDomain(email);
+  if (!d) return null;
+  if (FREE_PROVIDERS.has(d)) {
+    return { level:'critical', code:'FREE_EMAIL', label:`Personal email provider (${d})` };
+  }
+  return null;
+}
+
+function checkNameVsEmail(fn, ln, email, linkedinUrl) {
+  const local = extractEmailLocal(email);
+  if (!local) return null;
+  const localClean = local.replace(/[.\-_0-9]/g,'');
+  const lnClean = (ln||'').toLowerCase().replace(/[^a-z]/g,'');
+  const fnClean = (fn||'').toLowerCase().replace(/[^a-z]/g,'');
+  if (!lnClean) return null;
+  if (!localClean.includes(lnClean) && (!fnClean || !localClean.includes(fnClean))) {
+    // If LinkedIn URL validates the name, the email just uses a different format — don't flag
+    if (linkedinUrl) {
+      const liCheck = checkNameVsLinkedIn(fn, ln, linkedinUrl);
+      if (!liCheck) return null;
+    }
+    return { level:'xref', code:'EMAIL_NAME_MISMATCH', label:'Name does not appear in email address' };
+  }
+  return null;
+}
+
+function checkEmailVsWebsite(email, website) {
+  const ed = extractEmailDomain(email);
+  const wd = normDomain(website);
+  if (!ed || !wd) return null;
+  if (ed !== wd) return { level:'xref', code:'DOMAIN_SITE_MISMATCH', label:`Email domain (${ed}) differs from website (${wd})` };
+  return null;
+}
+
+function checkEmailVsCompany(email, company) {
+  const ed = extractEmailDomain(email);
+  if (!ed || !company) return null;
+  const root = domainRoot(ed);
+  const nc = normCompany(company);
+  if (!root || root.length < 2 || !nc || nc.length < 2) return null;
+  const rc = root.replace(/[^a-z0-9]/g,'');
+  if (!nc.includes(rc) && !rc.includes(nc.substring(0, Math.min(nc.length,5)))) {
+    return { level:'xref', code:'EMAIL_COMPANY_MISMATCH', label:`Email domain (${root}) does not match company name` };
+  }
+  return null;
+}
+
+function checkNameVsLinkedIn(fn, ln, url) {
+  const slug = url.toLowerCase().match(/linkedin\.com\/in\/([^/?#\s]+)/);
+  if (!slug) return null;
+  const parts = slug[1].replace(/[-_]/g,' ').split(/\s+/);
+  const fnL = (fn||'').toLowerCase();
+  const lnL = (ln||'').toLowerCase();
+  const fnMatch = !fnL || parts.some(p => p === fnL || p.startsWith(fnL) || fnL.startsWith(p));
+  const lnMatch = !lnL || parts.some(p => p === lnL || p.startsWith(lnL) || lnL.startsWith(p));
+  if (!fnMatch && !lnMatch) return { level:'xref', code:'LI_MISMATCH',  label:'Name does not match LinkedIn URL' };
+  if (!fnMatch || !lnMatch) return { level:'xref', code:'LI_PARTIAL', label:'Name only partially matches LinkedIn URL' };
+  return null;
+}
+
+// ── Row audit ───────────────────────────────────────────────────────
+function auditRow(row, cols) {
+  const fn      = cols.fn      ? (row[cols.fn]      ||'').trim() : null;
+  const ln      = cols.ln      ? (row[cols.ln]      ||'').trim() : null;
+  const email   = cols.email   ? (row[cols.email]   ||'').trim() : null;
+  const li      = cols.linkedin? (row[cols.linkedin] ||'').trim() : null;
+  const company = cols.company ? (row[cols.company]  ||'').trim() : null;
+  const website = cols.website ? (row[cols.website]  ||'').trim() : null;
+  const issues  = [];
+
+  if (cols.fn) {
+    if (!fn) {
+      issues.push({ level:'critical', code:'EMPTY_FIRST', label:'Empty first name' });
+    } else {
+      if (fn.includes(' ')) issues.push({ level:'warning', code:'FULL_IN_FIRST', label:'Full name in first name field' });
+      if (fn.length >= 2 && fn === fn.toUpperCase() && fn !== fn.toLowerCase()) issues.push({ level:'warning', code:'ALL_CAPS', label:'First name is all caps' });
+      if (fn.length === 1) issues.push({ level:'warning', code:'INITIAL', label:'Single initial only' });
+    }
+  }
+  if (cols.ln && !ln) issues.push({ level:'critical', code:'EMPTY_LAST', label:'Empty last name' });
+  if (fn && ln && fn.toLowerCase() === ln.toLowerCase()) issues.push({ level:'warning', code:'DUPE', label:'First name equals last name' });
+
+  if (cols.email && !email) {
+    issues.push({ level:'critical', code:'EMPTY_EMAIL', label:'Empty email' });
+  } else if (email && !EMAIL_RE.test(email)) {
+    issues.push({ level:'critical', code:'INVALID_EMAIL', label:'Invalid email format' });
+  } else if (email) {
+    const fe = checkFreeEmail(email);
+    if (fe) issues.push(fe);
+    if (fn && ln) { const x = checkNameVsEmail(fn, ln, email, li); if (x) issues.push(x); }
+    if (website)  { const x = checkEmailVsWebsite(email, website); if (x) issues.push(x); }
+    if (company)  { const x = checkEmailVsCompany(email, company); if (x) issues.push(x); }
+  }
+  if (fn && ln && li) { const x = checkNameVsLinkedIn(fn, ln, li); if (x) issues.push(x); }
+
+  return issues;
+}
+
+// ── File processing ─────────────────────────────────────────────────
+let uidSeq = 0;
+
+// Build an audit result from already-parsed rows + headers. Shared by the CSV/TSV and XLSX paths.
+function buildAudit(fileName, data, headers) {
+  headers = headers || [];
+  const cols = {
+    fn:        findCol(headers, FIRST_NAME_KEYS),
+    ln:        findCol(headers, LAST_NAME_KEYS),
+    email:     findCol(headers, EMAIL_KEYS),
+    linkedin:  findCol(headers, LINKEDIN_KEYS),
+    company:   findCol(headers, COMPANY_KEYS),
+    website:   findCol(headers, WEBSITE_KEYS),
+    contacted: findCol(headers, CONTACTED_KEYS),
+  };
+  // First pass: count email occurrences so duplicates can be flagged
+  const emailCounts = {};
+  if (cols.email) {
+    for (const row of data) {
+      const e = (row[cols.email] || '').trim().toLowerCase();
+      if (e) emailCounts[e] = (emailCounts[e] || 0) + 1;
+    }
+  }
+  const allRows = [];
+  let dist = { highRisk:0, review:0, lowRisk:0, clean:0 };
+  data.forEach((row, i) => {
+    const issues = auditRow(row, cols);
+    if (cols.email) {
+      const e = (row[cols.email] || '').trim().toLowerCase();
+      if (e && emailCounts[e] > 1) {
+        issues.push({ level:'warning', code:'DUPE_EMAIL', label:`Duplicate email (${emailCounts[e]} rows)` });
+      }
+    }
+    const score = calcScore(issues);
+    const band  = scoreBand(score);
+    allRows.push({ rowNum: i+2, row, issues, score, band });
+    if      (score < 40) dist.highRisk++;
+    else if (score < 65) dist.review++;
+    else if (score < 85) dist.lowRisk++;
+    else                 dist.clean++;
+  });
+  const flaggedRows = allRows.filter(r => r.score < 85 && r.issues.length).sort((a,b) => a.score - b.score);
+  return { uid: ++uidSeq, fileName, totalRows: data.length, cols, allRows, flaggedRows, dist, headers };
+}
+
+// Returns a single audit (CSV/TSV) or an ARRAY of audits (one per XLSX worksheet).
+function processFile(file) {
+  if (file.name.toLowerCase().endsWith('.xlsx')) {
+    return readXlsx(file)
+      .then(sheets => sheets.map(s => buildAudit(
+        sheets.length > 1 ? `${file.name} › ${s.sheetName}` : file.name, s.data, s.fields)))
+      .catch(err => ({ parseError: (err && err.message) || 'Could not read XLSX', fileName: file.name }));
+  }
+  return new Promise(resolve => {
+    Papa.parse(file, {
+      header: true, skipEmptyLines: true,
+      complete: result => resolve(buildAudit(file.name, result.data, result.meta.fields || [])),
+      error: err => resolve({ parseError: err && err.message ? err.message : 'Could not read file', fileName: file.name }),
+    });
+  });
+}
+
+// ── Minimal offline XLSX reader (ZIP + SpreadsheetML), no external library ───
+// Uses the browser's DecompressionStream (deflate-raw) + DOMParser. Returns
+// [{ sheetName, data:[{header:value}], fields:[header] }] for every non-empty sheet.
+function _td(bytes) { return new TextDecoder('utf-8').decode(bytes); }
+
+function _parseZip(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) throw new Error('Not a valid XLSX (no ZIP end record).');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const want = /^(xl\/sharedStrings\.xml|xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/worksheets\/[^/]+\.xml)$/;
+  const entries = {};
+  for (let n = 0; n < count && p + 46 <= buf.length; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const compSize = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 30, true);
+    const commentLen = dv.getUint16(p + 32, true);
+    const lho = dv.getUint32(p + 42, true);
+    const name = _td(buf.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + extraLen + commentLen;
+    if (!want.test(name)) continue;
+    const lNameLen = dv.getUint16(lho + 26, true);
+    const lExtraLen = dv.getUint16(lho + 28, true);
+    const start = lho + 30 + lNameLen + lExtraLen;
+    entries[name] = { method, comp: buf.subarray(start, start + compSize) };
+  }
+  return entries;
+}
+
+async function _inflate(entry) {
+  if (!entry) return null;
+  if (entry.method === 0) return entry.comp;                    // stored
+  if (entry.method === 8) {                                     // deflate
+    const stream = new Blob([entry.comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  throw new Error('Unsupported compression method in XLSX (' + entry.method + ').');
+}
+async function _bytes(entries, name) {
+  const e = entries[name];
+  if (!e) return null;
+  if (!e.bytes) e.bytes = await _inflate(e);
+  return e.bytes;
+}
+
+function _sharedStrings(bytes) {
+  if (!bytes) return [];
+  const doc = new DOMParser().parseFromString(_td(bytes), 'application/xml');
+  return Array.from(doc.getElementsByTagNameNS('*', 'si')).map(si => {
+    let s = '';
+    // <t> nodes only (skip phonetic <rPh>); works for plain and rich-text runs
+    for (const t of si.getElementsByTagNameNS('*', 't')) {
+      if (t.parentNode && t.parentNode.localName === 'rPh') continue;
+      s += t.textContent;
+    }
+    return s;
+  });
+}
+
+function _colIdx(ref) {                                         // "AB12" -> 27
+  const m = /^([A-Za-z]+)/.exec(ref || '');
+  if (!m) return 0;
+  let n = 0;
+  const s = m[1].toUpperCase();
+  for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n - 1;
+}
+
+function _parseSheet(bytes, shared) {
+  const doc = new DOMParser().parseFromString(_td(bytes), 'application/xml');
+  const grid = [];
+  for (const row of doc.getElementsByTagNameNS('*', 'row')) {
+    const arr = [];
+    for (const c of row.getElementsByTagNameNS('*', 'c')) {
+      const ref = c.getAttribute('r') || '';
+      const ci = ref ? _colIdx(ref) : arr.length;
+      const t = c.getAttribute('t');
+      let val = '';
+      if (t === 'inlineStr') {
+        const ts = c.getElementsByTagNameNS('*', 't');
+        val = ts.length ? Array.from(ts).map(x => x.textContent).join('') : '';
+      } else {
+        const v = c.getElementsByTagNameNS('*', 'v')[0];
+        const raw = v ? v.textContent : '';
+        if (t === 's') val = shared[parseInt(raw, 10)] || '';
+        else if (t === 'b') val = raw === '1' ? 'TRUE' : 'FALSE';
+        else val = raw;
+      }
+      arr[ci] = val;
+    }
+    const ri = parseInt(row.getAttribute('r') || '0', 10);
+    if (ri) grid[ri - 1] = arr; else grid.push(arr);
+  }
+  return grid;
+}
+
+function _gridToRows(grid) {
+  let h = -1;
+  for (let i = 0; i < grid.length; i++) {
+    const r = grid[i];
+    if (r && r.some(v => v != null && String(v).trim() !== '')) { h = i; break; }
+  }
+  if (h < 0) return { fields: [], data: [] };
+  const raw = grid[h].map(v => (v == null ? '' : String(v)).trim());
+  const fields = [];
+  const seen = {};                                             // de-dupe blank/repeat headers like PapaParse
+  raw.forEach((name, i) => {
+    let key = name || ('Column ' + (i + 1));
+    if (seen[key] != null) { seen[key]++; key = key + '_' + seen[key]; } else seen[key] = 0;
+    fields.push(key);
+  });
+  const data = [];
+  for (let i = h + 1; i < grid.length; i++) {
+    const r = grid[i];
+    if (!r) continue;
+    const obj = {};
+    let any = false;
+    for (let c = 0; c < fields.length; c++) {
+      const v = r[c] == null ? '' : String(r[c]);
+      obj[fields[c]] = v;
+      if (v.trim() !== '') any = true;
+    }
+    if (any) data.push(obj);                                   // skipEmptyLines
+  }
+  return { fields, data };
+}
+
+function _listSheets(entries, wbBytes, relsBytes) {
+  if (wbBytes && relsBytes) {
+    try {
+      const RELNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+      const wb = new DOMParser().parseFromString(_td(wbBytes), 'application/xml');
+      const rels = new DOMParser().parseFromString(_td(relsBytes), 'application/xml');
+      const relMap = {};
+      for (const r of rels.getElementsByTagNameNS('*', 'Relationship')) relMap[r.getAttribute('Id')] = r.getAttribute('Target');
+      const out = [];
+      for (const s of wb.getElementsByTagNameNS('*', 'sheet')) {
+        const rid = s.getAttributeNS(RELNS, 'id') || s.getAttribute('r:id');
+        let target = relMap[rid] || '';
+        if (target) { target = target.replace(/^\//, ''); if (!target.startsWith('xl/')) target = 'xl/' + target; }
+        if (target && entries[target]) out.push({ name: s.getAttribute('name') || 'Sheet', path: target });
+      }
+      if (out.length) return out;
+    } catch (e) { /* fall through to filename heuristic */ }
+  }
+  return Object.keys(entries).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()
+    .map((path, i) => ({ name: 'Sheet' + (i + 1), path }));
+}
+
+async function readXlsx(file) {
+  if (typeof DecompressionStream === 'undefined')
+    throw new Error('This browser can’t unzip XLSX (no DecompressionStream). Use a recent Chrome/Edge/Firefox/Safari, or export the sheet as CSV.');
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const entries = _parseZip(buf);
+  const shared = _sharedStrings(await _bytes(entries, 'xl/sharedStrings.xml'));
+  const sheets = _listSheets(entries, await _bytes(entries, 'xl/workbook.xml'), await _bytes(entries, 'xl/_rels/workbook.xml.rels'));
+  const out = [];
+  for (const sh of sheets) {
+    const sb = await _bytes(entries, sh.path);
+    if (!sb) continue;
+    const { fields, data } = _gridToRows(_parseSheet(sb, shared));
+    if (fields.length) out.push({ sheetName: sh.name, data, fields });
+  }
+  if (!out.length) throw new Error('No readable sheets with data were found in the workbook.');
+  return out;
+}
+
+// ── Rendering ───────────────────────────────────────────────────────
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function renderDistBar(dist, total) {
+  if (!total) return '';
+  const pct = n => ((n / total) * 100).toFixed(1);
+  return `<div class="dist-bar-row">
+    <div style="display:flex;flex:1;max-width:300px;height:8px;border-radius:4px;overflow:hidden;gap:1px;">
+      ${dist.highRisk > 0 ? `<div class="dist-segment" style="background:#f87171;width:${pct(dist.highRisk)}%" title="High risk: ${dist.highRisk}"></div>` : ''}
+      ${dist.review   > 0 ? `<div class="dist-segment" style="background:#f97316;width:${pct(dist.review)}%"   title="Review: ${dist.review}"></div>`     : ''}
+      ${dist.lowRisk  > 0 ? `<div class="dist-segment" style="background:#fbbf24;width:${pct(dist.lowRisk)}%"  title="Low risk: ${dist.lowRisk}"></div>`   : ''}
+      ${dist.clean    > 0 ? `<div class="dist-segment" style="background:#4ade80;width:${pct(dist.clean)}%"    title="Clean: ${dist.clean}"></div>`         : ''}
+    </div>
+    <div class="dist-legend">
+      ${dist.highRisk > 0 ? `<span class="dist-item"><div class="dist-dot" style="background:#f87171"></div>${dist.highRisk.toLocaleString()} high risk</span>` : ''}
+      ${dist.review   > 0 ? `<span class="dist-item"><div class="dist-dot" style="background:#f97316"></div>${dist.review.toLocaleString()} review</span>`     : ''}
+      ${dist.lowRisk  > 0 ? `<span class="dist-item"><div class="dist-dot" style="background:#fbbf24"></div>${dist.lowRisk.toLocaleString()} low risk</span>`  : ''}
+      ${dist.clean    > 0 ? `<span class="dist-item"><div class="dist-dot" style="background:#4ade80"></div>${dist.clean.toLocaleString()} clean</span>`       : ''}
+    </div>
+  </div>`;
+}
+
+function renderIssueBreakdown(audit) {
+  const counts = {};
+  for (const r of audit.allRows) {
+    for (const iss of r.issues) {
+      if (!counts[iss.code]) counts[iss.code] = { level: iss.level, n: 0 };
+      counts[iss.code].n++;
+    }
+  }
+  const entries = Object.entries(counts).sort((a,b) => b[1].n - a[1].n);
+  if (!entries.length) return '';
+  let html = '<div class="issue-breakdown"><span class="bd-title">Issue breakdown</span>';
+  for (const [code, c] of entries) {
+    html += `<span class="issue-tag ${c.level}">${esc(CODE_LABELS[code] || code)} &times; ${c.n.toLocaleString()}</span>`;
+  }
+  return html + '</div>';
+}
+
+const MAX_RENDER = 500;
+
+function renderFile(audit) {
+  const { cols, dist } = audit;
+  const issueRate = audit.totalRows > 0 ? ((audit.flaggedRows.length / audit.totalRows) * 100).toFixed(1) : '0.0';
+  const fn64 = b64encode(audit.fileName);
+  let html = '<div class="file-card">';
+
+  html += `<div class="file-card-header">
+    <div class="file-info">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span class="file-name">${esc(audit.fileName)}</span>
+    </div>
+    <div class="stats-row">
+      <span class="stat-pill total">${audit.totalRows.toLocaleString()} rows</span>
+      ${audit.flaggedRows.length > 0 ? `<span class="stat-pill has-issues">${audit.flaggedRows.length.toLocaleString()} need review</span>` : ''}
+      ${dist.clean > 0 ? `<span class="stat-pill clean">${dist.clean.toLocaleString()} clean</span>` : ''}
+      <button class="remove-btn" data-remove="${fn64}" title="Remove this file">&times;</button>
+    </div>
+  </div>`;
+
+  html += `<div class="scan-confirmation">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    Scanned all <strong>${audit.totalRows.toLocaleString()} rows</strong> &nbsp;&middot;&nbsp; ${audit.flaggedRows.length.toLocaleString()} flagged (${issueRate}%) &nbsp;&middot;&nbsp; ${dist.clean.toLocaleString()} clean
+  </div>`;
+
+  html += renderDistBar(dist, audit.totalRows);
+  html += renderIssueBreakdown(audit);
+
+  const colLabels = [
+    {key:'fn',label:'First name'},{key:'ln',label:'Last name'},
+    {key:'email',label:'Email'},{key:'linkedin',label:'LinkedIn'},
+    {key:'company',label:'Company'},{key:'website',label:'Website'},
+    {key:'contacted',label:'Contacted'}
+  ];
+  html += '<div class="columns-detected">';
+  for (const c of colLabels) {
+    html += cols[c.key]
+      ? `<span>${c.label}: <strong>${esc(cols[c.key])}</strong></span>`
+      : `<span class="col-missing">${c.label}: not detected</span>`;
+  }
+  html += '</div>';
+
+  if (audit.flaggedRows.length === 0) {
+    html += `<div class="no-issues">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      All rows are clean.
+    </div>`;
+  } else {
+    const sliderId = 'slider-' + audit.uid;
+    const tableId  = 'table-'  + audit.uid;
+    const shownRows = audit.flaggedRows.slice(0, MAX_RENDER);
+
+    html += `<div class="threshold-bar">
+      <label>Show rows scoring below</label>
+      <input type="range" id="${sliderId}" min="10" max="100" value="100" step="5"
+        oninput="filterRows('${tableId}', this.value, '${sliderId}-val')">
+      <span class="threshold-val" id="${sliderId}-val">100</span>
+      <span class="threshold-desc" id="${sliderId}-desc">&nbsp;— showing all ${shownRows.length.toLocaleString()} flagged rows</span>
+    </div>`;
+
+    const displayCols = [cols.fn, cols.ln, cols.email, cols.linkedin, cols.company, cols.website].filter(Boolean);
+    html += `<div class="table-wrap"><table><thead><tr><th>Row</th><th>Score</th>`;
+    for (const c of displayCols) html += `<th>${esc(c)}</th>`;
+    html += `<th>Issues</th></tr></thead><tbody id="${tableId}">`;
+
+    for (const fr of shownRows) {
+      const band = fr.band;
+      html += `<tr data-score="${fr.score}">
+        <td class="row-num">${fr.rowNum}</td>
+        <td class="score-cell"><span class="score-badge ${band.cls}">${fr.score}</span></td>`;
+      for (const c of displayCols) {
+        const v = (fr.row[c]||'').trim();
+        html += v ? `<td title="${esc(v)}">${esc(v)}</td>` : `<td><span class="cell-empty">empty</span></td>`;
+      }
+      html += `<td class="issues-cell"><div class="issue-tags">${fr.issues.map(i=>`<span class="issue-tag ${i.level}">${esc(i.label)}</span>`).join('')}</div></td></tr>`;
+    }
+    html += '</tbody></table></div>';
+
+    if (audit.flaggedRows.length > MAX_RENDER) {
+      html += `<div class="truncate-note">Showing the worst ${MAX_RENDER.toLocaleString()} of ${audit.flaggedRows.length.toLocaleString()} flagged rows to keep the page responsive — use the export buttons below for the full list.</div>`;
+    }
+  }
+
+  html += `<div class="export-row">
+    ${audit.dist.highRisk > 0 ? `<button class="export-btn" data-export="${fn64}" data-min="0" data-max="39">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export high risk only
+    </button>` : ''}
+    ${audit.flaggedRows.length > 0 ? `<button class="export-btn" data-export="${fn64}" data-min="0" data-max="84">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export all flagged
+    </button>` : ''}
+    ${audit.dist.clean > 0 ? `<button class="export-btn clean-export" data-export="${fn64}" data-min="85" data-max="100">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export clean rows
+    </button>` : ''}
+  </div>`;
+
+  return html + '</div>';
+}
+
+// ── Global summary ──────────────────────────────────────────────────
+const auditData = {};
+let gt = { files:0, rows:0, highRisk:0, review:0, lowRisk:0 };
+
+function recomputeTotals() {
+  const audits = Object.values(auditData);
+  gt = {
+    files:    audits.length,
+    rows:     audits.reduce((s,a)=>s+a.totalRows,0),
+    highRisk: audits.reduce((s,a)=>s+a.dist.highRisk,0),
+    review:   audits.reduce((s,a)=>s+a.dist.review,0),
+    lowRisk:  audits.reduce((s,a)=>s+a.dist.lowRisk,0),
+  };
+}
+
+function renderSummary() {
+  if (!gt.files) return '';
+  return `<div class="global-summary">
+    <div class="summary-stats">
+      <div class="summary-stat"><div class="num">${gt.files}</div><div class="lbl">Files</div></div>
+      <div class="summary-stat"><div class="num">${gt.rows.toLocaleString()}</div><div class="lbl">Total rows</div></div>
+      <div class="summary-stat"><div class="num ${gt.highRisk?'red':'green'}">${gt.highRisk.toLocaleString()}</div><div class="lbl">High risk</div></div>
+      <div class="summary-stat"><div class="num ${gt.review?'orange':'green'}">${gt.review.toLocaleString()}</div><div class="lbl">Review</div></div>
+      <div class="summary-stat"><div class="num ${gt.lowRisk?'amber':'green'}">${gt.lowRisk.toLocaleString()}</div><div class="lbl">Low risk</div></div>
+    </div>
+    <button class="clear-btn" onclick="clearAll()">Clear all</button>
+  </div>`;
+}
+
+function updateResults() {
+  const area = document.getElementById('resultsArea');
+  if (!Object.keys(auditData).length) { area.style.display='none'; area.innerHTML=''; return; }
+  area.style.display = 'flex';
+  let html = renderSummary();
+  for (const name of Object.keys(auditData)) html += renderFile(auditData[name]);
+  area.innerHTML = html;
+}
+
+function clearAll() {
+  for (const k of Object.keys(auditData)) delete auditData[k];
+  recomputeTotals();
+  const area = document.getElementById('resultsArea');
+  area.style.display = 'none'; area.innerHTML = '';
+  document.getElementById('fileInput').value = '';
+}
+
+// ── File loading ────────────────────────────────────────────────────
+async function handleFiles(files) {
+  if (!files || !files.length) return;
+  if (typeof Papa === 'undefined') {
+    alert('The CSV parser (PapaParse) failed to load — the file may be corrupted. Try re-downloading it.');
+    return;
+  }
+  const area = document.getElementById('resultsArea');
+  const skipped = [];
+  const failed = [];
+  for (const file of Array.from(files)) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.csv') && !lower.endsWith('.tsv') && !lower.endsWith('.xlsx')) { skipped.push(file.name); continue; }
+    area.style.display = 'flex';
+    const scanCard = document.createElement('div');
+    scanCard.className = 'file-card';
+    const fillId = 'fill-' + (++uidSeq);
+    scanCard.innerHTML = `
+      <div class="file-card-header">
+        <div class="file-info">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span class="file-name">${esc(file.name)}</span>
+        </div>
+        <span class="scan-status"><span class="scan-spinner"></span> Scanning rows...</span>
+      </div>
+      <div class="scan-progress-bar"><div class="scan-progress-fill" id="${fillId}"></div></div>`;
+    area.insertBefore(scanCard, area.firstChild);
+    let pct = 0;
+    const ticker = setInterval(() => {
+      pct = Math.min(pct + Math.random() * 9, 88);
+      const el = document.getElementById(fillId); if (el) el.style.width = pct + '%';
+    }, 100);
+    const res = await processFile(file);
+    clearInterval(ticker);
+    const el = document.getElementById(fillId); if (el) el.style.width = '100%';
+    await new Promise(r => setTimeout(r, 180));
+    scanCard.remove();
+    // CSV/TSV -> one audit; XLSX -> one audit per worksheet
+    const audits = Array.isArray(res) ? res : [res];
+    for (const audit of audits) {
+      if (audit.parseError) { failed.push(`${audit.fileName}: ${audit.parseError}`); continue; }
+      auditData[audit.fileName] = audit;
+    }
+    recomputeTotals();
+  }
+  updateResults();
+  const problems = [];
+  if (skipped.length) problems.push('Skipped (not CSV/TSV/XLSX):\n' + skipped.join('\n'));
+  if (failed.length)  problems.push('Failed to parse:\n' + failed.join('\n'));
+  if (problems.length) alert(problems.join('\n\n'));
+}
+
+// ── Export ──────────────────────────────────────────────────────────
+function downloadCSV(csvString, filename) {
+  // BOM so Excel opens accented names correctly; Blob avoids data-URI size limits
+  const blob = new Blob(['\ufeff' + csvString], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportByBand(fileName, minScore, maxScore) {
+  const audit = auditData[fileName];
+  if (!audit) { alert('Could not find audit data for this file.'); return; }
+  const { cols } = audit;
+  const selected = audit.allRows.filter(r => r.score >= minScore && r.score <= maxScore);
+  if (!selected.length) { alert('No rows in that score range for this file.'); return; }
+
+  // Fixed column order — key lead columns first, then audit metadata
+  const rows = selected.map(fr => {
+    const r = fr.row;
+    const out = {};
+    if (cols.fn)        out['First Name']          = (r[cols.fn]        ||'').trim();
+    if (cols.ln)        out['Last Name']           = (r[cols.ln]        ||'').trim();
+    if (cols.company)   out['Company Name']        = (r[cols.company]   ||'').trim();
+    if (cols.email)     out['Email']               = (r[cols.email]     ||'').trim();
+    if (cols.linkedin)  out['Person LinkedIn URL'] = (r[cols.linkedin]  ||'').trim();
+    if (cols.website)   out['Website']             = (r[cols.website]   ||'').trim();
+    if (cols.contacted) out['Contacted']           = (r[cols.contacted] ||'').trim();
+    out['Row Number']        = fr.rowNum;
+    out['Confidence Score']  = fr.score;
+    out['Risk Band']         = fr.band.label;
+    out['Audit Issues']      = fr.issues.map(i => i.label).join(' | ');
+    return out;
+  });
+
+  const suffix = minScore >= 85 ? '_CLEAN' : (maxScore <= 39 ? '_HIGH_RISK' : '_ALL_FLAGGED');
+  const base = fileName.replace(/\.(csv|tsv|xlsx)(?=$| ›)/i, '').replace(/\s*›\s*/g, '__').replace(/[\\/:*?"<>|]+/g, '_');
+  downloadCSV(Papa.unparse(rows), base + suffix + '.csv');
+}
+
+// Delegated click handler — works on dynamically rendered buttons
+document.addEventListener('click', function(e) {
+  const removeBtn = e.target.closest('[data-remove]');
+  if (removeBtn) {
+    delete auditData[b64decode(removeBtn.dataset.remove)];
+    recomputeTotals();
+    updateResults();
+    return;
+  }
+  const btn = e.target.closest('[data-export]');
+  if (!btn) return;
+  exportByBand(b64decode(btn.dataset.export), parseInt(btn.dataset.min, 10), parseInt(btn.dataset.max, 10));
+});
+
+// ── Score filter ────────────────────────────────────────────────────
+function filterRows(tableId, maxScore, valId) {
+  const tbody = document.getElementById(tableId);
+  const valEl = document.getElementById(valId);
+  const descEl = document.getElementById(valId.replace('-val','-desc'));
+  if (!tbody) return;
+  const max = parseInt(maxScore, 10);
+  let visible = 0;
+  for (const tr of tbody.querySelectorAll('tr')) {
+    const score = parseInt(tr.dataset.score, 10);
+    const show = score < max;
+    tr.style.display = show ? '' : 'none';
+    if (show) visible++;
+  }
+  if (valEl) valEl.textContent = max;
+  if (descEl) {
+    const total = tbody.querySelectorAll('tr').length;
+    descEl.textContent = max >= 100
+      ? ` — showing all ${total.toLocaleString()} flagged rows`
+      : ` — showing ${visible.toLocaleString()} of ${total.toLocaleString()} flagged rows`;
+  }
+}
+
+// ── Event listeners ─────────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+</script>
+</body>
+</html>
