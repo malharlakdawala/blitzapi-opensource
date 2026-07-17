@@ -29,6 +29,33 @@ JUNIOR_GUARD = re.compile(
     r"chief of staff|office of|to the)\b"
 )
 
+# C-level acronyms whose EXPANDED form ("chief executive officer") can appear as a substring of an
+# adjacent-function title ("Head of CEO Communications"). We only trust a *containment* match for
+# these when the acronym sits at the head-noun (trailing) position or is immediately followed by a
+# neutral connector — never when it's a modifier of one of the nouns below (that's a different role).
+_CLEVEL_ACRONYMS = {"ceo", "cfo", "cto", "coo", "cmo", "cro", "chro", "ciso", "cio",
+                    "cpo", "cdo", "cco", "cso"}
+_EXEC_MODIFIER_NOUNS = {
+    "communications", "communication", "comms", "office", "relations", "staff", "support",
+    "team", "reporting", "liaison", "advisor", "advisory", "counsel", "secretary", "administrator",
+    "coordinator", "manager", "candidate", "hopeful",
+}
+
+
+def _is_modifier_use(lt_exp: str, tn_exp: str) -> bool:
+    """True when tn_exp appears in lt_exp immediately followed by an adjacent-function noun,
+    i.e. it's modifying another role ('chief executive officer communications') rather than being
+    the title itself. Such a containment match should defer to the LLM, not auto-pass."""
+    idx = lt_exp.find(tn_exp)
+    while idx != -1:
+        after = lt_exp[idx + len(tn_exp):].strip()
+        if after:
+            nxt = after.split()[0]
+            if nxt in _EXEC_MODIFIER_NOUNS:
+                return True
+        idx = lt_exp.find(tn_exp, idx + 1)
+    return False
+
 
 class IcpStatus(str, Enum):
     PASSED = "passed"
@@ -80,6 +107,11 @@ def deterministic_title_match(lead_title: str, target_titles: list[str]) -> bool
         if lt == tn or lt_exp == tn_exp:
             return True
         if not guarded and (f" {tn_exp} " in f" {lt_exp} "):
+            # precision guard: a C-level acronym used as a MODIFIER ("Head of CEO Communications")
+            # is not a deterministic pass — defer to the LLM. Real compound titles ("Co-Founder & CEO",
+            # "Group CEO", "CEO of Acme") are unaffected.
+            if tn in _CLEVEL_ACRONYMS and _is_modifier_use(lt_exp, tn_exp):
+                continue
             return True
     return False
 

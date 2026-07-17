@@ -77,3 +77,15 @@ def test_no_target_titles_passes_on_location():
 def test_no_targets_at_all_passes():
     r = score(lead_title="Anything", lead_country="", filters=_f([], []))
     assert r.status is IcpStatus.PASSED
+
+
+def test_clevel_modifier_not_deterministic_pass():
+    """C-level acronym used as a modifier defers to the LLM; real (compound) titles still pass."""
+    T = ["CEO"]
+    # real CEOs — must still auto-pass (recall preserved)
+    for t in ["CEO", "Chief Executive Officer", "Co-Founder & CEO", "Group CEO", "CEO of Acme", "Global CEO"]:
+        assert deterministic_title_match(t, T) is True, t
+    # adjacent-function / support titles — must NOT auto-pass (precision)
+    for t in ["Head of CEO Communications", "CEO Office", "CEO Communications Manager",
+              "Office of the CEO", "Executive Assistant to the CEO"]:
+        assert deterministic_title_match(t, T) is False, t
