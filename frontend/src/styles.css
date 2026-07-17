@@ -78,5 +78,10 @@ th { color: var(--grey); font-size: 11px; text-transform: uppercase; }
 .err { background: #fbe6e6; color: var(--red); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; }
 .jobhdr { font-size: 15px; margin-bottom: 6px; }
 .jobstats { color: var(--grey); font-size: 13px; margin-bottom: 10px; }
+.sugbox { border: 1px solid #cfe0ff; background: #f6faff; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+.sughdr { font-size: 12px; font-weight: 600; color: var(--navy); margin-bottom: 6px; }
+.sugrow { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #333; margin: 3px 0; }
+.sugrow input { width: auto; }
+.sugrow b { color: var(--navy); }
 .loc { margin-top: 10px; font-size: 12px; color: var(--grey); word-break: break-all; }
 code { background: var(--light); padding: 1px 6px; border-radius: 4px; }

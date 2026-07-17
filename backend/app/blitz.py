@@ -171,6 +171,13 @@ class BlitzClient:
     async def domain_to_linkedin(self, domain: str) -> dict:
         return await self._call("enrichment/domain-to-linkedin", {"domain": domain}, tries=2)
 
+    async def search_companies(self, name: str, *, max_results: int = 25) -> list[dict]:
+        """Company search by name (used by the domain resolver's fallback path)."""
+        body = {"max_results": min(max_results, MAX_RESULTS),
+                "company": {"name": {"include": [name]}}}
+        r = await self._call("search/companies", body, tries=2)
+        return r.get("results") or []
+
 
 # ---------------------------------------------------------------- helpers
 def _bracket(t: str) -> str:

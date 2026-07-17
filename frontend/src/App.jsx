@@ -34,6 +34,9 @@ export default function App() {
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
   const [resolvedUrls, setResolvedUrls] = useState([]);
+  const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm
+  const [rejectedSug, setRejectedSug] = useState([]);   // suggestion domains the user unchecked
+  const [unresolved, setUnresolved] = useState([]);
   const [blk, setBlk] = useState({ configured: false, tabs: [] });
   const [selBlk, setSelBlk] = useState([]);
   const [adv, setAdv] = useState(false);
@@ -81,7 +84,7 @@ export default function App() {
         names: f.names, names_exclude: f.names_exclude,
         types: f.company_types, types_exclude: f.company_types_exclude,
         web_traffic_tier: f.web_traffic_tier, min_followers: num(f.min_followers),
-        linkedin_urls: [...resolvedUrls, ...splitList(f.company_urls)],
+        linkedin_urls: [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...splitList(f.company_urls)],
         hq_countries: f.hq_countries, hq_cities: f.hq_cities,
         hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
       },
@@ -113,8 +116,15 @@ export default function App() {
   const resolveDomains = () => run("domains", async () => {
     const r = await api.resolveDomains(splitList(f.domains));
     setResolvedUrls(r.company_linkedin_urls);
-    setErr(`Resolved ${r.matched}/${r.total} domains to companies${r.unresolved.length ? " · unmatched: " + r.unresolved.join(", ") : ""}`);
+    setSuggestions(r.suggestions || []);
+    setRejectedSug([]);                       // default: accept all suggestions
+    setUnresolved(r.unresolved || []);
+    const m = r.by_method || {};
+    setErr(`Resolved ${r.matched}/${r.total} (${m.domain_to_linkedin || 0} direct + ${m.name_search || 0} by name)`
+      + `${(r.suggestions || []).length ? " · " + r.suggestions.length + " to confirm below" : ""}`
+      + `${(r.unresolved || []).length ? " · " + r.unresolved.length + " unresolved" : ""}`);
   });
+  const acceptedSug = suggestions.filter((s) => !rejectedSug.includes(s.domain));
 
   const startPull = () => run("pull", async () => {
     if (!forcefit.length) return setErr("Force-fit industries are required before running a pull.");
@@ -217,9 +227,24 @@ export default function App() {
           <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
           <label>Keywords</label>
           <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
-          <label>Company website URLs {resolvedUrls.length > 0 && <span className="pf">{resolvedUrls.length} matched</span>}</label>
+          <label>Company website URLs {(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} companies</span>}</label>
           <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
           <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
+          {suggestions.length > 0 && (
+            <div className="sugbox">
+              <div className="sughdr">Confirm likely matches <span className="hint">by company name (no exact domain on file)</span></div>
+              {suggestions.map((s) => (
+                <label key={s.domain} className="sugrow">
+                  <input type="checkbox" checked={!rejectedSug.includes(s.domain)}
+                    onChange={(e) => setRejectedSug(e.target.checked ? rejectedSug.filter((d) => d !== s.domain) : [...rejectedSug, s.domain])} />
+                  <span><b>{s.domain}</b> → {s.company_name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {unresolved.length > 0 && (
+            <p className="muted">Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</p>
+          )}
           <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
 
           <h3>🎯 Campaign &amp; enrichment <span className="req">required</span></h3>
