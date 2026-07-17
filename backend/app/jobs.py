@@ -18,7 +18,7 @@ from typing import Optional
 
 from datetime import datetime, timezone
 
-from .blitz import BlitzClient
+from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
 from .blocklist import BlocklistFilter
 from .clients import load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
@@ -147,34 +147,42 @@ class JobManager:
         target = cfg.goal * max(1, cfg.oversample)
         raw_path = JOBS_DIR / job_id / "raw.jsonl"
         collected: list[dict] = []
-        cursor = None
         seen: set[str] = set()
+        # Blitz caps company.linkedin_url at 50 per search — shard >50 companies into separate
+        # cursor-paginated searches and accumulate. None = "no company-URL sharding" (normal search).
+        urls = cfg.filters.company.linkedin_urls
+        shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
+        meta["shards"] = len(shards)
         with open(raw_path, "w", encoding="utf-8") as fh:
             async with BlitzClient() as blitz:
                 pages = 0
-                while len(collected) < target and pages < 400:
-                    page_size = max(1, min(50, target - len(collected)))
-                    resp = await blitz.search_people(cfg.filters, max_results=page_size, cursor=cursor)
-                    rows = resp.get("results") or []
-                    for r in rows:
-                        key = (r.get("linkedin_url") or "").lower()
-                        if key and key in seen:
-                            continue
-                        # DNC domain block — before spending any enrich credit
-                        exp0 = (r.get("experiences") or [{}])[0] or {}
-                        if blk.blocks_domain(exp0.get("company_domain") or ""):
-                            meta["filtered"]["blocked_domain"] += 1
-                            continue
-                        if key:
-                            seen.add(key)
-                        fh.write(json.dumps(r) + "\n")          # raw streamed to disk for resume
-                        collected.append(_flatten(r))            # keep only the slim record in memory
-                    pages += 1
-                    meta["collected"] = len(collected)
-                    self._save(job_id)
-                    cursor = resp.get("cursor")
-                    if not cursor or not rows:
+                for shard in shards:
+                    if len(collected) >= target:
                         break
+                    cursor = None
+                    while len(collected) < target and pages < 800:
+                        page_size = max(1, min(50, target - len(collected)))
+                        resp = await blitz.search_people(cfg.filters, max_results=page_size,
+                                                         cursor=cursor, company_url_shard=shard)
+                        rows = resp.get("results") or []
+                        for r in rows:
+                            key = (r.get("linkedin_url") or "").lower()
+                            if key and key in seen:
+                                continue
+                            exp0 = (r.get("experiences") or [{}])[0] or {}
+                            if blk.blocks_domain(exp0.get("company_domain") or ""):
+                                meta["filtered"]["blocked_domain"] += 1
+                                continue
+                            if key:
+                                seen.add(key)
+                            fh.write(json.dumps(r) + "\n")          # raw streamed to disk for resume
+                            collected.append(_flatten(r))            # keep only the slim record in memory
+                        pages += 1
+                        meta["collected"] = len(collected)
+                        self._save(job_id)
+                        cursor = resp.get("cursor")
+                        if not cursor or not rows:
+                            break
         return collected
 
     async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
