@@ -32,7 +32,7 @@ class BlitzError(Exception):
 class _RateLimiter:
     """~3.8 req/s, max 4 concurrent — mirrors Brent's limiter."""
 
-    def __init__(self, max_concurrent: int = 4, min_gap: float = 0.260):
+    def __init__(self, max_concurrent: int = 5, min_gap: float = 0.21):   # ~4.7 req/s (Blitz cap 5/s)
         self._sem = asyncio.Semaphore(max_concurrent)
         self._min_gap = min_gap
         self._lock = asyncio.Lock()

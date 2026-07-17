@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -95,13 +96,18 @@ class JobManager:
         return db.run_list(limit=100)          # history from the DB (SQLite / Supabase)
 
     def _save(self, job_id: str) -> None:
-        (JOBS_DIR / job_id / "meta.json").write_text(
-            json.dumps(_REGISTRY[job_id], indent=2), encoding="utf-8")
-        try:
-            from . import db
-            db.run_upsert(_REGISTRY[job_id])
-        except Exception:  # noqa: BLE001 — DB persistence must never break a run
-            pass
+        meta = _REGISTRY[job_id]
+        (JOBS_DIR / job_id / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        # Persist to the DB at most every 5s (+ always on terminal state) — avoids a network
+        # round-trip on every progress tick, which would slow big runs.
+        now = time.time()
+        if meta.get("status") in ("done", "error") or now - meta.get("_db_ts", 0) > 5:
+            meta["_db_ts"] = now
+            try:
+                from . import db
+                db.run_upsert(meta)
+            except Exception:  # noqa: BLE001 — DB persistence must never break a run
+                pass
 
     async def run(self, job_id: str) -> None:
         meta = _REGISTRY[job_id]
@@ -158,8 +164,8 @@ class JobManager:
                             continue
                         if key:
                             seen.add(key)
-                        fh.write(json.dumps(r) + "\n")
-                        collected.append(r)
+                        fh.write(json.dumps(r) + "\n")          # raw streamed to disk for resume
+                        collected.append(_flatten(r))            # keep only the slim record in memory
                     pages += 1
                     meta["collected"] = len(collected)
                     self._save(job_id)
@@ -168,21 +174,21 @@ class JobManager:
                         break
         return collected
 
-    async def _process(self, job_id: str, cfg: RunConfig, raw: list[dict],
+    async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
                        used: dict) -> list[dict]:
+        """ICP-score FIRST (title/location — no enrichment needed), then enrich ONLY the deliverable
+        (passed/manual) leads. A 20k search that passes ~2k does ~2k enrich calls, not 20k —
+        big speed + credit win, since ICP-pass is independent of email."""
         meta = _REGISTRY[job_id]
-        meta["phase"] = "process"
         llm = LLMClient()
         mv = MillionVerifier()
         company_cache: dict[str, dict] = {}
-        title_cache: dict[str, object] = {}          # normalized title -> verdict dict, or None if LLM unavailable
-        sem = asyncio.Semaphore(12)                  # bounded concurrency (Blitz limiter throttles its own calls)
-        done = 0
+        title_cache: dict[str, object] = {}
+        sem = asyncio.Semaphore(12)
 
-        # 1) flatten + used-lead memory (skip/tag)
+        # 1) used-lead memory (skip/tag). leads are already flattened in _collect.
         leads: list[dict] = []
-        for r in raw:
-            lead = _flatten(r)
+        for lead in leads_in:
             url = (lead.get("linkedin_url") or "").lower()
             if url and url in used:
                 if cfg.skip_used:
@@ -192,9 +198,21 @@ class JobManager:
                 lead["used_in"] = f"{rec.get('campaign','')} ({rec.get('date','')})"
             leads.append(lead)
 
+        # 2) classify (batched) + ICP score — no enrichment required
+        meta["phase"] = "classify"
+        self._save(job_id)
+        await self._batch_classify(llm, cfg, leads, title_cache)
+        for lead in leads:
+            self._finalize_score(cfg, lead, title_cache)
+
+        # 3) enrich ONLY deliverable leads (ICP-passed or manual-review)
+        deliverable = [l for l in leads if l.get("_passed") or l.get("_manual")]
+        meta["phase"] = "enrich"
+        meta["deliverable"] = len(deliverable)
+        self._save(job_id)
+        done = 0
         try:
             async with BlitzClient() as blitz:
-                # 2) per-lead enrichment (company/email/audit/verify) — concurrent, no LLM
                 async def enrich(lead):
                     nonlocal done
                     async with sem:
@@ -203,19 +221,11 @@ class JobManager:
                     meta["processed"] = done
                     if done % 25 == 0:
                         self._save(job_id)
-                await asyncio.gather(*(enrich(l) for l in leads))
-
-                # 3) BATCH-classify unique near-miss titles (one LLM call per ~15 titles)
-                meta["phase"] = "classify"
-                self._save(job_id)
-                await self._batch_classify(llm, cfg, leads, title_cache)
+                await asyncio.gather(*(enrich(l) for l in deliverable))
         finally:
             await mv.aclose()
 
-        # 4) score + post-fetch filters (exact size / keywords-exclude / cities) — things Blitz
-        #    can't do at search time. Manual_Review leads are exempt. Blocklist (domain) ran in collect.
-        for lead in leads:
-            self._finalize_score(cfg, lead, title_cache)
+        # 4) post-fetch filters (exact size / keywords-exclude / cities) — Manual_Review exempt
         out: list[dict] = []
         for lead in leads:
             if self._post_fetch_drop(cfg, lead):
