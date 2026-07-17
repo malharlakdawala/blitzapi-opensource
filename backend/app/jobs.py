@@ -25,7 +25,7 @@ from .colleagues import enrich_and_verify, find_colleagues_for_lead
 from .currentrole import title_match_label
 from .enrich import (derive_website, domain_match, is_free_mail, name_match, pattern_candidates,
                      sendable, should_verify)
-from .icp import IcpStatus, deterministic_title_match, normalize_title, score
+from .icp import IcpStatus, deterministic_title_match, is_non_commercial_entity, normalize_title, score
 from .llm import LLMClient, LLMUnavailable
 from .millionverifier import MillionVerifier
 from .models import RunConfig
@@ -83,6 +83,19 @@ def _resolve_headcount(ce: dict) -> Optional[int]:
         if isinstance(v, str) and v.strip().isdigit() and int(v.strip()) > 0:
             return int(v.strip())
     return None
+
+
+def _name_company_key(r: dict, exp0: dict) -> str:
+    """Dedup key that collapses surname variants: first name + PRIMARY surname segment (before any
+    space/hyphen) + company. 'Hope Kitterman' and 'Hope Kitterman-Sinac' at the same company -> same."""
+    import re as _re
+    fn = _re.sub(r"[^a-z]", "", (r.get("first_name") or "").lower())
+    ln = (r.get("last_name") or "").lower().strip()
+    ln_primary = _re.sub(r"[^a-z]", "", _re.split(r"[\s\-]", ln)[0]) if ln else ""
+    comp = _re.sub(r"[^a-z0-9]", "", (exp0.get("company_name") or "").lower())
+    if not (fn and ln_primary and comp):
+        return ""
+    return f"nc:{fn}|{ln_primary}|{comp}"
 
 
 def _flatten(r: dict) -> dict:
@@ -176,6 +189,10 @@ class JobManager:
                 shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
                 meta["shards"] = len(shards)
                 raw_cap = cfg.goal * max(1, cfg.oversample)
+                # cap-N passed leads per company (keep most senior/sendable), OFF in domain mode
+                # where the user explicitly chose the companies (Tim §9).
+                domain_mode = bool(urls)
+                per_company_cap = 0 if domain_mode else max(0, cfg.max_per_company)
 
                 # resume if a prior (unfinished) run left checkpoint state for this job
                 prior = self._load_state(job_id)
@@ -204,6 +221,8 @@ class JobManager:
                     chunk = await self._collect_chunk(job_id, cfg, blk, shards, state, seen, CHUNK, raw_cap)
                     if chunk:
                         leads = await self._process(job_id, cfg, chunk, used)
+                        if per_company_cap:
+                            leads = self._apply_company_cap(state, leads, per_company_cap)
                         buckets = self._route(leads)
                         if cfg.enrich_colleagues:
                             await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
@@ -285,8 +304,15 @@ class JobManager:
                         if blk.blocks_domain(exp0.get("company_domain") or ""):
                             meta["filtered"]["blocked_domain"] += 1
                             continue
+                        # surname-variant dedup (Tim: "Hope Kitterman" == "Hope Kitterman-Sinac" at the
+                        # same company) — key on first name + primary surname segment + company.
+                        nk = _name_company_key(r, exp0)
+                        if nk and nk in seen:
+                            continue
                         if key:
                             seen.add(key)
+                        if nk:
+                            seen.add(nk)
                         fh.write(json.dumps(r) + "\n")            # raw streamed to disk for resume
                         new.append(_flatten(r))
                         state["collected"] += 1
@@ -635,6 +661,14 @@ class JobManager:
         lead["_passed"] = res.status is IcpStatus.PASSED
         lead["_manual"] = res.status is IcpStatus.MANUAL_REVIEW
 
+        # non-commercial entity exclusion (Tim: drop associations/foundations/NGOs/advocacy)
+        if cfg.exclude_associations and is_non_commercial_entity(lead.get("company") or ""):
+            lead["_passed"] = False
+            lead["_manual"] = False
+            lead["icp_status"] = "failed"
+            lead["icp_check"] = f"FAILED: non-commercial entity ('{lead.get('company','')}') — associations/foundations/NGOs excluded"
+            return
+
         # "Only current role" enforcement + Title Match label (current/past)
         tm = title_match_label(targets, title, lead.get("headline", ""), cfg.filters.person.include_headline)
         lead["title_match"] = tm
@@ -643,6 +677,30 @@ class JobManager:
             lead["_manual"] = True
             lead["icp_status"] = "manual_review"
             lead["icp_check"] = "MANUAL_REVIEW: title matched a PAST role, not current — needs confirmation"
+
+    @staticmethod
+    def _apply_company_cap(state: dict, leads: list[dict], cap: int) -> list[dict]:
+        """Keep at most `cap` PASSED leads per company across the whole run, most senior + sendable
+        first (Tim §4.5). Failed/Manual leads are untouched. The per-company counter lives in `state`
+        so the cap holds across chunks (and survives resume). Over-cap passed leads are dropped."""
+        from .colleagues import _level_rank
+        counts: dict = state.setdefault("company_counts", {})
+        passed = [l for l in leads if l.get("_passed")]
+        others = [l for l in leads if not l.get("_passed")]
+        # most valuable first: sendable, then seniority
+        passed.sort(key=lambda l: (0 if l.get("sendable") else 1, _level_rank(l.get("job_level"))))
+        kept: list[dict] = []
+        for l in passed:
+            key = (l.get("company_linkedin_url") or l.get("company") or "").lower()
+            if not key:
+                kept.append(l)
+                continue
+            if counts.get(key, 0) < cap:
+                counts[key] = counts.get(key, 0) + 1
+                kept.append(l)
+            else:
+                state["capped"] = state.get("capped", 0) + 1     # dropped: over the per-company cap
+        return others + kept
 
     def _route(self, leads: list[dict]) -> dict[str, list[dict]]:
         buckets: dict[str, list[dict]] = {t: [] for t in [

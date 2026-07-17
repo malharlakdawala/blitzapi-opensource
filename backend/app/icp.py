@@ -57,6 +57,22 @@ def _is_modifier_use(lt_exp: str, tn_exp: str) -> bool:
     return False
 
 
+# Non-commercial entity types the client does not want (Tim 2026-06-19: Vereniging Eigen Huis,
+# Foundation FSSC, ZDHC advocacy, Carhartt PAC all slipped through). Whole-word, multi-language,
+# STRONG signals only — deliberately excludes ambiguous words (institute/council/society/trust/
+# alliance) to avoid dropping real companies.
+# matched against normalize_title() output (lowercased, punctuation -> spaces), so tokens are spaced.
+_NON_COMMERCIAL = re.compile(
+    r"\b(association|associations|vereniging|verband|foundation|stichting|fondation|"
+    r"fundacion|fundacao|federation|federatie|ngo|nonprofit|non profit|"
+    r"charity|charitable|advocacy|coalition|chamber of commerce|trade body|trade union)\b"
+)
+
+
+def is_non_commercial_entity(company_name: str) -> bool:
+    return bool(_NON_COMMERCIAL.search(normalize_title(company_name)))
+
+
 class IcpStatus(str, Enum):
     PASSED = "passed"
     FAILED = "failed"

@@ -115,6 +115,8 @@ class RunConfig(BaseModel):
     enrich_company: bool = True
     enrich_colleagues: bool = True
     recover_emails: bool = True                                 # synthesize+verify first.last@domain for no-email passers
+    exclude_associations: bool = True                           # drop associations/foundations/NGOs (Tim 2026-06-19)
+    max_per_company: int = 5                                    # cap passed leads/company (0 = off); auto-off in domain mode
     client_blocklists: list[str] = Field(default_factory=list)   # DNC lists to apply
     sheet_id: str = ""                                           # existing sheet to write into (blank -> create)
     # optional NL brief (parsed -> filters as a pre-step); blank when structured filters are supplied

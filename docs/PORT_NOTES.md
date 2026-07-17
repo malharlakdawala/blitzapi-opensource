@@ -49,8 +49,27 @@ Verified:
    company LinkedIn URL) returned unrelated people. Added `is_placeholder_company()` guard that skips
    colleague enrichment for those pages (`app/colleagues.py`, test added). Real companies unaffected.
 
+## ICP improvements from Tim/Brent sheet feedback (docs/ICP_Brent_Tim_Sheet_Feedback.md)
+Mined the confirmed (✅) client comments and applied the ones not yet in the Python port:
+1. **Drop non-commercial entities** (§4.3) — associations/foundations/NGOs/advocacy/federations/
+   chambers of commerce (Vereniging Eigen Huis, Stichting FSSC, ZDHC…) now FAIL ICP with a clear
+   reason. `icp.is_non_commercial_entity` (strong multi-language signals only; toggle
+   `exclude_associations`, default on). Ambiguous words (institute/council/society/trust/alliance)
+   deliberately NOT matched to avoid false drops.
+2. **`Location` = person city → HQ city → full country NAME** (§1.3/§5.5) — "United Kingdom", never
+   "GB" (Brent's mail-merge variable). `sheets._copy_ready_location` via the ISO→name map.
+3. **Domain/Name match on recovered rows** (§3.A4) — already present in the port (`_recover_emails`
+   sets domain_match/name_match/verification + sendable). Confirmed, no change.
+4. **Surname-variant dedup** (§4.4) — "Hope Kitterman" == "Hope Kitterman-Sinac" at the same company
+   (`_name_company_key`: first name + primary surname segment + company), deduped across chunks.
+5. **Cap-N passed leads per company, keep most-senior + sendable first** (§4.5/§9) —
+   `_apply_company_cap` (config `max_per_company`, default 5), counter in run state so it holds across
+   chunks; **auto-disabled in domain mode** (user picked the companies). Over-cap passed leads dropped.
+
+Live integration smoke (goal 3): all paths execute cleanly; Location renders copy-ready ("The Hague").
+
 ## Test suite
-`pytest` — **46 passing** (icp, blitz body, industries, current-role, email audit, colleagues +
+`pytest` — **51 passing** (icp, blitz body, industries, current-role, email audit, colleagues +
 placeholder guard, clients/presets, progressive-output append/resume + enrichment fallbacks).
 
 ## Deploy readiness

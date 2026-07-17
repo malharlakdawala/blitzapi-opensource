@@ -19,6 +19,23 @@ from pathlib import Path
 from typing import Optional
 
 from .config import get_settings
+from .models import COUNTRIES
+
+# ISO-2 -> display name, so Location reads "United Kingdom", never "GB" (Brent: Location is the
+# mail-merge variable they actually use).
+_CODE2NAME = {code.upper(): name for code, name in COUNTRIES}
+
+
+def _copy_ready_location(lead: dict) -> str:
+    """Person city -> company HQ city -> full country name (Brent 2026-06-05 / Tim 2026-06-23)."""
+    city = (lead.get("city") or "").strip()
+    if city:
+        return city
+    hq = (lead.get("hq_city") or "").strip()
+    if hq:
+        return hq
+    cc = (lead.get("country") or lead.get("hq_country") or "").strip()
+    return _CODE2NAME.get(cc.upper(), cc)
 
 CANONICAL_HEADER = [
     "Outreach Week", "Contacted", "Status ICP Check", "ICP Check", "ICP Prompt",
@@ -88,7 +105,7 @@ def lead_to_row(lead: dict) -> dict:
         "Company Keywords": lead.get("company_keywords"),
         "Person City": lead.get("city"),
         "Person Country": lead.get("country"),
-        "Location": lead.get("location") or ", ".join(x for x in [lead.get("city"), lead.get("country")] if x),
+        "Location": _copy_ready_location(lead),
         "Email": lead.get("email"),
         "Sendable": lead.get("sendable"),
         "Email Source": lead.get("email_source"),

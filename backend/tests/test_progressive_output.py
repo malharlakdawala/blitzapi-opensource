@@ -61,3 +61,34 @@ def test_headcount_multi_field_resolution():
     assert _resolve_headcount({"num_employees": "340"}) == 340          # string digits
     assert _resolve_headcount({"headcount": 0, "estimated_num_employees": 12}) == 12  # skip 0
     assert _resolve_headcount({}) is None
+
+
+def test_copy_ready_location():
+    from app.sheets import _copy_ready_location as loc
+    assert loc({"city": "Amsterdam", "country": "NL"}) == "Amsterdam"
+    assert loc({"city": "", "hq_city": "London", "country": "GB"}) == "London"   # HQ fallback
+    assert loc({"city": "", "hq_city": "", "country": "GB"}) == "United Kingdom"  # full name, not GB
+
+
+def test_surname_variant_dedup_key():
+    from app.jobs import _name_company_key as nk
+    a = nk({"first_name": "Hope", "last_name": "Kitterman"}, {"company_name": "Tony's"})
+    b = nk({"first_name": "Hope", "last_name": "Kitterman-Sinac"}, {"company_name": "Tony's"})
+    assert a and a == b                       # surname variants collapse to one key
+    c = nk({"first_name": "Jane", "last_name": "Doe"}, {"company_name": "Tony's"})
+    assert c != a
+
+
+def test_company_cap_keep_most_senior():
+    from app.jobs import JobManager
+    def L(level, sendable=False, passed=True):
+        return {"_passed": passed, "company_linkedin_url": "co/x", "job_level": level, "sendable": sendable}
+    state = {}
+    leads = [L("Staff"), L("C-Team"), L("Manager"), L("VP", sendable=True), L("Director"),
+             {"_passed": False, "company_linkedin_url": "co/x"}]     # failed -> untouched
+    kept = JobManager._apply_company_cap(state, leads, cap=2)
+    passed_kept = [l for l in kept if l.get("_passed")]
+    assert len(passed_kept) == 2                                    # capped to 2
+    levels = {l["job_level"] for l in passed_kept}
+    assert "VP" in levels and "C-Team" in levels                   # sendable VP + most-senior C-Team win
+    assert any(not l.get("_passed") for l in kept)                 # failed lead survives

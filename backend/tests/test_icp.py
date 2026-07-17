@@ -89,3 +89,12 @@ def test_clevel_modifier_not_deterministic_pass():
     for t in ["Head of CEO Communications", "CEO Office", "CEO Communications Manager",
               "Office of the CEO", "Executive Assistant to the CEO"]:
         assert deterministic_title_match(t, T) is False, t
+
+
+def test_non_commercial_entity_detection():
+    from app.icp import is_non_commercial_entity as nc
+    for c in ["Vereniging Eigen Huis", "Stichting FSSC", "Acme Foundation",
+              "Dutch Cycling Federation", "Greenpeace NGO", "Chamber of Commerce"]:
+        assert nc(c) is True, c
+    for c in ["Uber", "Philips", "Trust Bank", "Institute of Directors", "Alliance Data"]:
+        assert nc(c) is False, c
