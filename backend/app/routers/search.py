@@ -1,0 +1,64 @@
+"""Search / TAM-count endpoints (the Apollo 'check audience then pull' loop)."""
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from ..blitz import BlitzClient
+from ..icp import score
+from ..models import CountResult, SearchFilter
+
+router = APIRouter(prefix="/api", tags=["search"])
+
+
+def _lead_view(r: dict) -> dict:
+    exps = r.get("experiences") or [{}]
+    exp0 = exps[0] or {}
+    return {
+        "full_name": r.get("full_name") or f"{r.get('first_name','')} {r.get('last_name','')}".strip(),
+        "first_name": r.get("first_name"),
+        "last_name": r.get("last_name"),
+        "title": exp0.get("job_title") or r.get("headline"),
+        "company": exp0.get("company_name"),
+        "company_domain": exp0.get("company_domain"),
+        "company_linkedin_url": exp0.get("company_linkedin_url"),
+        "linkedin_url": r.get("linkedin_url"),
+        "country": (r.get("location") or {}).get("country_code"),
+        "city": (r.get("location") or {}).get("city"),
+        "headline": r.get("headline"),
+    }
+
+
+@router.post("/count", response_model=CountResult)
+async def count(filters: SearchFilter) -> CountResult:
+    """TAM check — total audience size + a small ICP-scored preview sample."""
+    async with BlitzClient() as blitz:
+        total = await blitz.count_people(filters)
+        resp = await blitz.search_people(filters, max_results=10)
+    sample = []
+    for r in (resp.get("results") or [])[:10]:
+        v = _lead_view(r)
+        res = score(lead_title=v["title"] or "", lead_country=v["country"], filters=filters)
+        sample.append({**v, "icp_check": res.check_cell, "icp_status": res.status.value})
+    return CountResult(total_results=total, sample=sample)
+
+
+@router.post("/search")
+async def search(filters: SearchFilter, limit: int = 25) -> dict:
+    """One page of live results (preview), ICP-scored. Bulk pulls go through /api/jobs."""
+    collected: list[dict] = []
+    cursor = None
+    async with BlitzClient() as blitz:
+        while len(collected) < limit:
+            resp = await blitz.search_people(filters, max_results=50, cursor=cursor)
+            rows = resp.get("results") or []
+            for r in rows:
+                v = _lead_view(r)
+                res = score(lead_title=v["title"] or "", lead_country=v["country"], filters=filters)
+                collected.append({**v, "icp_check": res.check_cell, "icp_status": res.status.value})
+                if len(collected) >= limit:
+                    break
+            cursor = resp.get("cursor")
+            if not cursor or not rows:
+                break
+    passed = sum(1 for c in collected if c["icp_status"] == "passed")
+    return {"count": len(collected), "icp_passed": passed, "leads": collected}

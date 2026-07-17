@@ -1,0 +1,161 @@
+"""ICP-fit scoring + misfit reasons.
+
+Ported from the n8n v50 "Merge All Enrichment" logic, with the documented bug-fixes that caused a
+~900-lead search to collapse to ~100:
+
+  FIX 1  Blank country => UNKNOWN -> Manual_Review, never an automatic location FAIL.
+  FIX 2  ICP-pass is INDEPENDENT of email. Email coverage never shrinks the ICP-passed set;
+         it only affects the Sendable flag / tab routing (handled downstream in enrich/verify).
+  FIX 3  Every drop carries a reason + counter so a collapse is always explainable.
+  FIX 4  The LLM is advisory only: exact-title match cannot be overturned by the model, and if the
+         LLM is unavailable the lead is NOT failed — it goes to Manual_Review.
+
+overall_pass = title_ok AND location_ok  (location_ok is True when target has no countries, or the
+person's country is in target; UNKNOWN country is NOT a fail).
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Optional
+
+from .models import SearchFilter
+
+JUNIOR_GUARD = re.compile(
+    r"\b(assistant|assistent|junior|jr|intern|internship|trainee|stagiair|student|aspiring|"
+    r"future|former|ex|retired|deputy|pa to|ea to|secretary|secretaresse|office manager|right hand|"
+    r"chief of staff|office of|to the)\b"
+)
+
+
+class IcpStatus(str, Enum):
+    PASSED = "passed"
+    FAILED = "failed"
+    MANUAL_REVIEW = "manual_review"
+
+
+@dataclass
+class IcpResult:
+    status: IcpStatus
+    passed: bool                       # True only when status == PASSED
+    reasons: list[str] = field(default_factory=list)
+    title_source: str = ""             # "deterministic" | "llm" | ""
+    check_cell: str = ""               # value for the sheet's "ICP Check" column
+
+    def finalize(self) -> "IcpResult":
+        joined = " | ".join(self.reasons)
+        if self.status is IcpStatus.PASSED:
+            self.check_cell = "PASSED"
+        elif self.status is IcpStatus.MANUAL_REVIEW:
+            self.check_cell = f"MANUAL_REVIEW: {joined}" if joined else "MANUAL_REVIEW"
+        else:
+            self.check_cell = f"FAILED: {joined}" if joined else "FAILED"
+        return self
+
+
+def normalize_title(x: Optional[str]) -> str:
+    s = unicodedata.normalize("NFKD", x or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    return s
+
+
+def deterministic_title_match(lead_title: str, target_titles: list[str]) -> bool:
+    """Exact/containment match, with abbreviation expansion on BOTH sides so common exec titles
+    never need the LLM (e.g. lead 'Chief Financial Officer' matches target 'CFO', 'MD' matches
+    'Managing Director'). Whole-phrase containment is gated by the junior/assistant guard."""
+    from .currentrole import expand_abbreviations
+    lt = normalize_title(lead_title)
+    if not lt:
+        return False
+    lt_exp = expand_abbreviations(lt)
+    guarded = JUNIOR_GUARD.search(lt)
+    for t in target_titles:
+        tn = normalize_title(t)
+        if not tn:
+            continue
+        tn_exp = expand_abbreviations(tn)
+        if lt == tn or lt_exp == tn_exp:
+            return True
+        if not guarded and (f" {tn_exp} " in f" {lt_exp} "):
+            return True
+    return False
+
+
+def _country_ok(lead_country: Optional[str], target_countries: list[str]) -> tuple[bool, bool]:
+    """Return (ok, unknown). unknown=True when the lead has no country (must not hard-fail)."""
+    targets = [c.upper() for c in target_countries]
+    if not targets:
+        return True, False
+    lc = (lead_country or "").strip().upper()
+    if not lc:
+        return False, True          # UNKNOWN — caller routes to Manual_Review, NOT a fail
+    return lc in targets, False
+
+
+def score(
+    *,
+    lead_title: str,
+    lead_country: Optional[str],
+    filters: SearchFilter,
+    llm_title_match: Optional[bool] = None,
+    llm_fail_reason: Optional[str] = None,
+    llm_unavailable: bool = False,
+) -> IcpResult:
+    """Score one lead. Independent of email (FIX 2)."""
+    target_titles = filters.person.titles
+    target_countries = filters.person.countries
+
+    # ---- title ----
+    exact = deterministic_title_match(lead_title, target_titles) if target_titles else True
+    title_source = "deterministic" if (exact and target_titles) else ""
+    title_ok = exact
+    if not title_ok and target_titles:
+        if llm_unavailable:
+            # can't confirm — do not fail on title; defer to Manual_Review below
+            title_ok = None  # type: ignore[assignment]
+        elif llm_title_match is True:
+            title_ok = True
+            title_source = "llm"
+        else:
+            title_ok = False
+
+    # ---- location ----
+    loc_ok, loc_unknown = _country_ok(lead_country, target_countries)
+
+    reasons: list[str] = []
+
+    # ---- Manual_Review conditions (never auto-fail these) ----
+    if llm_unavailable and (title_ok is None):
+        reasons.append("LLM unavailable — title fit not confirmed.")
+        return IcpResult(IcpStatus.MANUAL_REVIEW, False, reasons, title_source).finalize()
+    if loc_unknown:
+        reasons.append(
+            f"Lead country unknown; target countries are {target_countries}. Flagged for review "
+            "(not auto-failed)."
+        )
+        # if the title also fails, it's a genuine fail; otherwise review
+        if title_ok is False:
+            reasons.insert(0, _title_reason(lead_title, target_titles, llm_fail_reason))
+            return IcpResult(IcpStatus.FAILED, False, reasons, title_source).finalize()
+        return IcpResult(IcpStatus.MANUAL_REVIEW, False, reasons, title_source).finalize()
+
+    # ---- deterministic pass/fail ----
+    if title_ok and loc_ok:
+        return IcpResult(IcpStatus.PASSED, True, [], title_source).finalize()
+
+    if not title_ok:
+        reasons.append(_title_reason(lead_title, target_titles, llm_fail_reason))
+    if not loc_ok:
+        reasons.append(
+            f"Lead is in '{(lead_country or 'unknown')}' but target countries are {target_countries}."
+        )
+    return IcpResult(IcpStatus.FAILED, False, reasons, title_source).finalize()
+
+
+def _title_reason(lead_title: str, targets: list[str], llm_reason: Optional[str]) -> str:
+    if llm_reason:
+        return llm_reason
+    return f"Title '{lead_title}' did not match target titles {targets}."

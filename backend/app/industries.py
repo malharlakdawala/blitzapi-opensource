@@ -15,6 +15,24 @@ from pathlib import Path
 
 _ENUM_PATH = Path(__file__).parent / "data" / "_blitz_industry_enum.json"
 
+# Common shorthand -> canonical Blitz enum value (all targets verified present in the 530-enum).
+INDUSTRY_ALIASES = {
+    "saas": "Software Development", "software": "Software Development",
+    "fintech": "Financial Services", "finance": "Financial Services", "crypto": "Financial Services",
+    "banking": "Banking", "insurance": "Insurance",
+    "ecommerce": "Retail", "e-commerce": "Retail", "e commerce": "Retail", "retail": "Retail",
+    "tech": "IT Services and IT Consulting", "it": "IT Services and IT Consulting",
+    "it services": "IT Services and IT Consulting", "information technology": "IT Services and IT Consulting",
+    "healthcare": "Hospitals and Health Care", "health care": "Hospitals and Health Care",
+    "recruiting": "Staffing and Recruiting", "staffing": "Staffing and Recruiting",
+    "hr": "Human Resources Services", "advertising": "Advertising Services",
+    "ad agency": "Advertising Services", "marketing agency": "Advertising Services",
+    "marketing": "Marketing Services", "real estate": "Real Estate",
+    "manufacturing": "Manufacturing", "consulting": "Business Consulting and Services",
+    "logistics": "Transportation, Logistics, Supply Chain and Storage",
+    "biotech": "Biotechnology Research", "pharma": "Pharmaceutical Manufacturing",
+}
+
 
 @lru_cache
 def valid_industries() -> tuple[str, ...]:
@@ -49,6 +67,9 @@ def resolve(values: list[str]) -> tuple[list[str], list[str]]:
     for v in values or []:
         if not v or not v.strip():
             continue
+        alias = INDUSTRY_ALIASES.get(v.strip().lower())
+        if alias:
+            v = alias
         key = _norm(v)
         canon = lut.get(key)
         if canon is None:

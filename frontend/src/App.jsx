@@ -1,0 +1,321 @@
+import React, { useEffect, useState } from "react";
+import { api } from "./api.js";
+import MultiSelect from "./MultiSelect.jsx";
+
+const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+const num = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
+
+const empty = {
+  // person
+  titles: [], titles_exclude: [], titles_exact: false, include_headline: false,
+  countries: [], countries_exclude: [], cities: [], continents: [], sales_regions: [],
+  min_connections: "", job_levels: [], job_functions: [],
+  // company
+  industries: [], industries_exclude: [], keywords: [], keywords_exclude: [],
+  names: [], names_exclude: [], employee_ranges: [], company_types: [], company_types_exclude: [],
+  emp_min: "", emp_max: "", founded_min: "", founded_max: "", min_followers: "", web_traffic_tier: "",
+  hq_countries: [], hq_cities: [], hq_sales_regions: [], hq_continents: [],
+  domains: "", company_urls: "", only_current_role: true,
+};
+
+export default function App() {
+  const [f, setF] = useState(empty);
+  const [enums, setEnums] = useState(null);
+  const [goal, setGoal] = useState(100);
+  const [campaign, setCampaign] = useState("");
+  const [client, setClient] = useState("");
+  const [health, setHealth] = useState(null);
+  const [nl, setNl] = useState("");
+  const [tam, setTam] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [job, setJob] = useState(null);
+  const [presets, setPresets] = useState([]);
+  const [presetName, setPresetName] = useState("");
+  const [resolvedUrls, setResolvedUrls] = useState([]);
+  const [blk, setBlk] = useState({ configured: false, tabs: [] });
+  const [selBlk, setSelBlk] = useState([]);
+  const [adv, setAdv] = useState(false);
+  const [err, setErr] = useState("");
+
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+
+  useEffect(() => {
+    api.health().then(setHealth).catch(() => setErr("Backend not reachable at " + (import.meta.env.VITE_API_BASE || "http://localhost:8000")));
+    api.enums().then(setEnums).catch(() => {});
+    api.blocklists().then(setBlk).catch(() => {});
+    api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
+  }, []);
+
+  const countryOpts = (enums?.countries || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }));
+
+  function buildFilters() {
+    return {
+      person: {
+        titles: f.titles, titles_exclude: f.titles_exclude, titles_exact: f.titles_exact,
+        include_headline: f.include_headline,
+        countries: f.countries, countries_exclude: f.countries_exclude, cities: f.cities,
+        continents: f.continents, sales_regions: f.sales_regions,
+        job_levels: f.job_levels, job_functions: f.job_functions,
+        min_connections: num(f.min_connections),
+      },
+      company: {
+        employee_ranges: f.employee_ranges,
+        employee_count: { min: num(f.emp_min), max: num(f.emp_max) },
+        founded_year: { min: num(f.founded_min), max: num(f.founded_max) },
+        industries: f.industries, industries_exclude: f.industries_exclude,
+        keywords: f.keywords, keywords_exclude: f.keywords_exclude,
+        names: f.names, names_exclude: f.names_exclude,
+        types: f.company_types, types_exclude: f.company_types_exclude,
+        web_traffic_tier: f.web_traffic_tier, min_followers: num(f.min_followers),
+        linkedin_urls: [...resolvedUrls, ...splitList(f.company_urls)],
+        hq_countries: f.hq_countries, hq_cities: f.hq_cities,
+        hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
+      },
+      only_current_role: f.only_current_role,
+    };
+  }
+
+  async function run(label, fn) {
+    setErr(""); setBusy(label);
+    try { return await fn(); }
+    catch (e) { setErr(String(e.message || e)); }
+    finally { setBusy(""); }
+  }
+
+  const parseNL = () => run("parse", async () => {
+    if (!nl.trim()) return;
+    const r = await api.parse(nl);
+    setF({
+      ...empty,
+      titles: r.person.titles || [], titles_exclude: r.person.titles_exclude || [],
+      countries: r.person.countries || [], job_levels: r.person.job_levels || [],
+      industries: r.company.industries || [], employee_ranges: r.company.employee_ranges || [],
+      keywords: r.company.keywords || [],
+    });
+  });
+
+  const checkTam = () => run("tam", async () => setTam(await api.count(buildFilters())));
+
+  const resolveDomains = () => run("domains", async () => {
+    const r = await api.resolveDomains(splitList(f.domains));
+    setResolvedUrls(r.company_linkedin_urls);
+    setErr(`Resolved ${r.matched}/${r.total} domains to companies${r.unresolved.length ? " · unmatched: " + r.unresolved.join(", ") : ""}`);
+  });
+
+  const startPull = () => run("pull", async () => {
+    const { job_id } = await api.startJob({
+      filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
+      client, client_blocklists: selBlk, enrich_colleagues: true,
+    });
+    setJob({ id: job_id, status: "queued" });
+    const poll = setInterval(async () => {
+      try {
+        const m = await api.jobStatus(job_id);
+        setJob(m);
+        if (m.status === "done" || m.status === "error") clearInterval(poll);
+      } catch { clearInterval(poll); }
+    }, 3000);
+  });
+
+  const savePreset = () => run("preset", async () => {
+    if (!presetName) return setErr("Enter a preset name");
+    await api.savePreset(presetName, buildFilters());
+    setPresets((await api.listPresets()).presets);
+  });
+
+  const loadPreset = (name) => run("preset", async () => {
+    if (!name) return;
+    const p = await api.getPreset(name);
+    const pc = p.company, pp = p.person;
+    const s = (x) => x == null ? "" : String(x);
+    setF({
+      ...empty,
+      titles: pp.titles || [], titles_exclude: pp.titles_exclude || [], titles_exact: !!pp.titles_exact,
+      include_headline: !!pp.include_headline, countries: pp.countries || [],
+      countries_exclude: pp.countries_exclude || [], cities: pp.cities || [],
+      continents: pp.continents || [], sales_regions: pp.sales_regions || [],
+      min_connections: s(pp.min_connections), job_levels: pp.job_levels || [], job_functions: pp.job_functions || [],
+      industries: pc.industries || [], industries_exclude: pc.industries_exclude || [],
+      keywords: pc.keywords || [], keywords_exclude: pc.keywords_exclude || [],
+      names: pc.names || [], names_exclude: pc.names_exclude || [],
+      employee_ranges: pc.employee_ranges || [], company_types: pc.types || [],
+      company_types_exclude: pc.types_exclude || [],
+      emp_min: s(pc.employee_count?.min), emp_max: s(pc.employee_count?.max),
+      founded_min: s(pc.founded_year?.min), founded_max: s(pc.founded_year?.max),
+      min_followers: s(pc.min_followers), web_traffic_tier: pc.web_traffic_tier || "",
+      hq_countries: pc.hq_countries || [], hq_cities: pc.hq_cities || [],
+      hq_sales_regions: pc.hq_sales_regions || [], hq_continents: pc.hq_continents || [],
+      only_current_role: p.only_current_role,
+    });
+  });
+
+  const Chips = ({ options, sel, onT }) => (
+    <div className="chips">{(options || []).map((o) => (
+      <button key={o} className={sel.includes(o) ? "chip on" : "chip"} onClick={() => onT(o)}>{o}</button>
+    ))}</div>
+  );
+  const numF = (k, ph) => (
+    <input type="number" className="num" placeholder={ph} value={f[k]} onChange={(e) => set(k, e.target.value)} />
+  );
+
+  return (
+    <div className="app">
+      <header>
+        <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
+        <div className="topfields">
+          <input placeholder="Client (for blocklist / memory)" value={client} onChange={(e) => setClient(e.target.value)} />
+          <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
+          {health && <span className={`badge ${health.blitz_configured ? "" : "bad"}`}>{health.blitz_configured ? "Blitz ✓" : "Blitz ✗"} · {health.llm_model}</span>}
+        </div>
+      </header>
+
+      <div className="body">
+        <aside className="filters">
+          <div className="nlbox">
+            <label>✨ Describe your ICP (plain English)</label>
+            <textarea rows={3} placeholder="e.g. CFOs and finance directors at fintech companies in the Netherlands and Germany, 50–500 employees. Exclude crypto." value={nl} onChange={(e) => setNl(e.target.value)} />
+            <button className="primary sm" disabled={busy} onClick={parseNL}>{busy === "parse" ? "Parsing…" : "Parse into filters →"}</button>
+          </div>
+
+          <h3>Person</h3>
+          <label>Job titles (include)</label>
+          <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type a title, Enter to add. [brackets]=exact" />
+          <label>Job titles (exclude)</label>
+          <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="assistant, deputy…" />
+          <label>Countries</label>
+          <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
+          <label>Cities <span className="pf">post-fetch</span></label>
+          <MultiSelect options={[]} value={f.cities} onChange={(v) => set("cities", v)} placeholder="Amsterdam…" />
+          <label>Seniority</label>
+          <Chips options={enums?.job_levels} sel={f.job_levels} onT={(o) => set("job_levels", toggle(f.job_levels, o))} />
+          <label>Function</label>
+          <Chips options={enums?.job_functions} sel={f.job_functions} onT={(o) => set("job_functions", toggle(f.job_functions, o))} />
+
+          <h3>Company</h3>
+          <label>Industries <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
+          <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search industry (SaaS, fintech…)" />
+          <label>Employee size</label>
+          <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
+          <label>Company type</label>
+          <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
+          <label>Keywords</label>
+          <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
+          <label>Company website URLs {resolvedUrls.length > 0 && <span className="pf">{resolvedUrls.length} matched</span>}</label>
+          <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
+          <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
+          <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
+
+          <button className="advtoggle" onClick={() => setAdv(!adv)}>{adv ? "▾" : "▸"} ⚙ Advanced filters (every Blitz field)</button>
+          {adv && (
+            <div className="advbox">
+              <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match ([brackets])</label>
+              <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
+              <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
+              <label>Countries — exclude</label>
+              <MultiSelect options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
+              <label>Continents</label>
+              <Chips options={enums?.continents} sel={f.continents} onT={(o) => set("continents", toggle(f.continents, o))} />
+              <label>Sales regions</label>
+              <Chips options={enums?.sales_regions} sel={f.sales_regions} onT={(o) => set("sales_regions", toggle(f.sales_regions, o))} />
+
+              <label>Industries — exclude</label>
+              <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
+              <label>Keywords — exclude <span className="pf">post-fetch</span></label>
+              <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="crypto, gambling…" />
+              <label>Company name — include</label>
+              <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
+              <label>Company name — exclude</label>
+              <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="…" />
+              <label>Company type — exclude</label>
+              <Chips options={enums?.company_types} sel={f.company_types_exclude} onT={(o) => set("company_types_exclude", toggle(f.company_types_exclude, o))} />
+              <label>Exact employee count</label>
+              <div className="row">{numF("emp_min", "min")}{numF("emp_max", "max")}</div>
+              <label>Founded year</label>
+              <div className="row">{numF("founded_min", "from")}{numF("founded_max", "to")}</div>
+              <label>Min company LinkedIn followers</label>{numF("min_followers", "e.g. 1000")}
+              <label>Website traffic (company)</label>
+              <select value={f.web_traffic_tier} onChange={(e) => set("web_traffic_tier", e.target.value)}>
+                <option value="">Any</option>
+                <option value="low">Low (under 50k/mo)</option>
+                <option value="medium">Medium (50k–500k/mo)</option>
+                <option value="high">High (over 500k/mo)</option>
+              </select>
+              <label>Company LinkedIn URLs (direct)</label>
+              <textarea rows={2} placeholder="https://linkedin.com/company/acme" value={f.company_urls} onChange={(e) => set("company_urls", e.target.value)} />
+
+              <h3 className="sub">Company HQ location</h3>
+              <label>HQ countries</label>
+              <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+              <label>HQ cities</label>
+              <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
+              <label>HQ sales regions</label>
+              <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
+              <label>HQ continents</label>
+              <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
+            </div>
+          )}
+
+          <h3>🚫 Blocklist {selBlk.length > 0 && <span className="hint">{selBlk.length} selected</span>}</h3>
+          {!blk.configured && <div className="muted">Add the Google service account (and share the blocklist sheet with it) to load client blocklist tabs.</div>}
+          {blk.configured && blk.tabs.length === 0 && <div className="muted">No client tabs found in the blocklist sheet.</div>}
+          <div className="chips">{blk.tabs.map((t) => (
+            <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
+          ))}</div>
+          {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact, from each tab's Clean Domain) and dropped before spending credits. Email-level rows are ignored here.</div>}
+
+          <h3>Presets</h3>
+          <div className="row">
+            <select onChange={(e) => loadPreset(e.target.value)}>
+              <option value="">— load preset —</option>
+              {presets.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </div>
+          <div className="row">
+            <input placeholder="preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+            <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
+          </div>
+        </aside>
+
+        <main>
+          <div className="actions">
+            <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
+            <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+            <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+          </div>
+
+          {err && <div className="err">{err}</div>}
+
+          {tam && (
+            <div className="card">
+              <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
+              {tam.sample.length > 0 ? (
+                <table><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Country</th><th>ICP</th></tr></thead>
+                  <tbody>{tam.sample.map((s, i) => (
+                    <tr key={i}><td>{s.full_name}</td><td>{s.title}</td><td>{s.company}</td><td>{s.country}</td>
+                      <td><span className={`pill ${s.icp_status}`}>{s.icp_status}</span></td></tr>
+                  ))}</tbody></table>
+              ) : <div className="muted">No sample rows (0 matches or filters too narrow).</div>}
+            </div>
+          )}
+
+          {job && (
+            <div className="card">
+              <div className="jobhdr">Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</div>
+              <div className="jobstats">collected {job.collected ?? 0} · processed {job.processed ?? 0}</div>
+              {job.error && <div className="err">{job.error}</div>}
+              {job.counts && Object.keys(job.counts).length > 0 && (
+                <table><thead><tr><th>Tab</th><th>Leads</th></tr></thead>
+                  <tbody>{Object.entries(job.counts).map(([t, n]) => <tr key={t}><td>{t}</td><td>{n}</td></tr>)}</tbody></table>
+              )}
+              {job.location && <div className="loc">Output: <code>{job.location}</code></div>}
+            </div>
+          )}
+
+          {!tam && !job && <div className="empty">Set filters (or describe your ICP in plain English), then <b>Check TAM</b> to see your audience before running a pull.</div>}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,256 @@
+"""BlitzAPI client + search-body builder.
+
+Ports the load-bearing behaviour of Brent's `server.js`/`blitzCall` and the n8n Sub-A logic:
+- header auth `x-api-key`
+- shared rate limiter (4 concurrent / 260 ms ~= 3.8 req/s) + retry/backoff on 429/5xx
+- `max_results` <= 50, cursor pagination
+- `company.linkedin_url` <= 50 items (caller shards)
+- industry comma->semicolon remap + enum validation (industries.py)
+- person geography as the NESTED people.location.country_code
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Optional
+
+import httpx
+
+from .config import get_settings
+from .industries import resolve as resolve_industries
+from .models import SearchFilter
+
+MAX_RESULTS = 50            # hard Blitz cap; 422 if exceeded
+MAX_COMPANY_URLS = 50       # hard Blitz cap on company.linkedin_url array
+
+
+class BlitzError(Exception):
+    def __init__(self, status: Optional[int], message: str):
+        self.status = status
+        super().__init__(message)
+
+
+class _RateLimiter:
+    """~3.8 req/s, max 4 concurrent — mirrors Brent's limiter."""
+
+    def __init__(self, max_concurrent: int = 4, min_gap: float = 0.260):
+        self._sem = asyncio.Semaphore(max_concurrent)
+        self._min_gap = min_gap
+        self._lock = asyncio.Lock()
+        self._next = 0.0
+
+    async def __aenter__(self):
+        await self._sem.acquire()
+        async with self._lock:
+            loop = asyncio.get_event_loop()
+            now = loop.time()
+            wait = max(0.0, self._next - now)
+            self._next = max(now, self._next) + self._min_gap
+        if wait:
+            await asyncio.sleep(wait)
+        return self
+
+    async def __aexit__(self, *exc):
+        self._sem.release()
+
+
+class BlitzClient:
+    def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
+        s = get_settings()
+        self.api_key = api_key or s.blitz_api_key
+        self.base_url = (base_url or s.blitz_base_url).rstrip("/")
+        self._limiter = _RateLimiter()
+        self._client = httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0),
+            headers={"x-api-key": self.api_key, "Content-Type": "application/json"},
+        )
+
+    async def aclose(self):
+        await self._client.aclose()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.aclose()
+
+    async def _call(self, path: str, body: dict, tries: int = 4) -> dict:
+        url = f"{self.base_url}/{path.lstrip('/')}"
+        last: Optional[Exception] = None
+        for attempt in range(1, tries + 1):
+            try:
+                async with self._limiter:
+                    resp = await self._client.post(url, json=body)
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    raise BlitzError(resp.status_code, f"Blitz {resp.status_code}: {resp.text[:200]}")
+                if resp.status_code >= 400:
+                    # 4xx (e.g. 422) is deterministic — do not retry, surface it
+                    raise BlitzError(resp.status_code, f"Blitz {resp.status_code}: {resp.text[:300]}")
+                return resp.json()
+            except (httpx.TransportError, BlitzError) as e:
+                last = e
+                status = getattr(e, "status", None)
+                if status is not None and 400 <= status < 500 and status != 429:
+                    raise
+                if attempt < tries:
+                    await asyncio.sleep(1.5 * attempt)
+        raise BlitzError(None, f"Blitz call failed after {tries} tries: {last}")
+
+    # ---------------------------------------------------------------- body builder
+    @staticmethod
+    def build_people_body(f: SearchFilter, *, max_results: int = MAX_RESULTS,
+                          cursor: Optional[str] = None,
+                          company_url_shard: Optional[list[str]] = None) -> dict:
+        p, c = f.person, f.company
+        people: dict[str, Any] = {}
+
+        jt: dict[str, Any] = {}
+        inc = [_bracket(t) if p.titles_exact else t for t in p.titles]
+        exc = [_bracket(t) if p.titles_exact else t for t in p.titles_exclude]
+        if inc:
+            jt["include"] = inc
+        if exc:
+            jt["exclude"] = exc
+        if jt and p.include_headline:
+            jt["include_linkedin_headline"] = True
+        if jt:
+            people["job_title"] = jt
+        if p.job_levels:
+            people["job_level"] = p.job_levels
+        if p.job_functions:
+            people["job_function"] = p.job_functions
+        if p.min_connections:
+            people["min_connections"] = p.min_connections
+        loc: dict[str, Any] = {}
+        countries = [x.upper() for x in p.countries]
+        excl = {x.upper() for x in p.countries_exclude}
+        countries = [c for c in countries if c not in excl]          # subtract excludes
+        if countries:
+            loc["country_code"] = countries                          # NESTED — the correct shape
+        if p.cities:
+            loc["city"] = p.cities
+        if p.sales_regions:
+            loc["sales_region"] = p.sales_regions
+        if p.continents:
+            loc["continent"] = p.continents
+        if loc:
+            people["location"] = loc
+
+        company = _build_company_filter(c, company_url_shard)
+
+        body: dict[str, Any] = {"max_results": min(max_results, MAX_RESULTS)}
+        if people:
+            body["people"] = people
+        if company:
+            body["company"] = company
+        if cursor:
+            body["cursor"] = cursor
+        return body
+
+    async def search_people(self, f: SearchFilter, *, max_results: int = MAX_RESULTS,
+                            cursor: Optional[str] = None,
+                            company_url_shard: Optional[list[str]] = None) -> dict:
+        body = self.build_people_body(f, max_results=max_results, cursor=cursor,
+                                      company_url_shard=company_url_shard)
+        return await self._call("search/people", body)
+
+    async def count_people(self, f: SearchFilter) -> int:
+        """TAM check: 1 result, read total_results. Handles >50 company-URL lists by summing shards."""
+        shards = _shard(f.company.linkedin_urls, MAX_COMPANY_URLS) or [None]
+        total = 0
+        for shard in shards:
+            resp = await self.search_people(f, max_results=1, company_url_shard=shard)
+            total += int(resp.get("total_results") or 0)
+        return total
+
+    async def enrich_email(self, person_linkedin_url: str) -> dict:
+        return await self._call("enrichment/email", {"person_linkedin_url": person_linkedin_url}, tries=2)
+
+    async def enrich_company(self, company_linkedin_url: str) -> dict:
+        return await self._call("enrichment/company", {"company_linkedin_url": company_linkedin_url}, tries=2)
+
+    async def domain_to_linkedin(self, domain: str) -> dict:
+        return await self._call("enrichment/domain-to-linkedin", {"domain": domain}, tries=2)
+
+
+# ---------------------------------------------------------------- helpers
+def _bracket(t: str) -> str:
+    t = t.strip()
+    return t if (t.startswith("[") and t.endswith("]")) else f"[{t}]"
+
+
+def _shard(items: list[str], size: int) -> list[list[str]]:
+    return [items[i:i + size] for i in range(0, len(items), size)] if items else []
+
+
+def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
+    company: dict[str, Any] = {}
+    if c.employee_ranges:
+        company["employee_range"] = c.employee_ranges
+    if c.employee_count.min is not None or c.employee_count.max is not None:
+        ec = {}
+        if c.employee_count.min is not None:
+            ec["min"] = c.employee_count.min
+        if c.employee_count.max is not None:
+            ec["max"] = c.employee_count.max
+        company["employee_count"] = ec
+    if c.founded_year.min is not None or c.founded_year.max is not None:
+        fy = {}
+        if c.founded_year.min is not None:
+            fy["min"] = c.founded_year.min
+        if c.founded_year.max is not None:
+            fy["max"] = c.founded_year.max
+        company["founded_year"] = fy
+
+    ind_inc, _ = resolve_industries(c.industries)
+    ind_exc, _ = resolve_industries(c.industries_exclude)
+    if ind_inc or ind_exc:
+        ind: dict[str, Any] = {}
+        if ind_inc:
+            ind["include"] = ind_inc
+        if ind_exc:
+            ind["exclude"] = ind_exc
+        company["industry"] = ind
+
+    if c.keywords:
+        company["keywords"] = {"include": c.keywords}
+    if c.names or c.names_exclude:
+        nm: dict[str, Any] = {}
+        if c.names:
+            nm["include"] = c.names
+        if c.names_exclude:
+            nm["exclude"] = c.names_exclude
+        company["name"] = nm
+    if c.types or c.types_exclude:
+        t: dict[str, Any] = {}
+        if c.types:
+            t["include"] = c.types
+        if c.types_exclude:
+            t["exclude"] = c.types_exclude
+        company["type"] = t
+    if c.min_followers:
+        company["min_linkedin_followers"] = c.min_followers
+    tier = (c.web_traffic_tier or "").lower()
+    _wt = {"low": {"max": 50000}, "medium": {"min": 50000, "max": 500000}, "high": {"min": 500000}}
+    if tier in _wt:
+        company["web_traffic"] = _wt[tier]
+
+    urls = company_url_shard if company_url_shard is not None else c.linkedin_urls
+    if urls:
+        company["linkedin_url"] = urls[:MAX_COMPANY_URLS]
+
+    hq: dict[str, Any] = {}
+    if c.hq_countries:
+        hq["country_code"] = [x.upper() for x in c.hq_countries]
+    if c.hq_cities:
+        hq["city"] = {"include": c.hq_cities}
+    if c.hq_sales_regions:
+        hq["sales_region"] = c.hq_sales_regions
+    if c.hq_continents:
+        hq["continent"] = c.hq_continents
+    if hq:
+        company["hq"] = hq
+    return company
+
+
+def shard_company_urls(urls: list[str]) -> list[list[str]]:
+    return _shard(urls, MAX_COMPANY_URLS)

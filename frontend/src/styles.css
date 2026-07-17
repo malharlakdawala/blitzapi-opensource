@@ -1,0 +1,81 @@
+:root {
+  --navy: #1f2a44; --accent: #2d6cdf; --light: #eef2fb; --grey: #5a6270;
+  --green: #128a5b; --red: #c23b3b; --amber: #b8860b; --border: #dfe4ee;
+}
+* { box-sizing: border-box; }
+
+/* ── additions: multi-select, NL box, blocklist, misc ── */
+.badge.bad { background: #c23b3b; }
+.nlbox { background: linear-gradient(180deg,#eef4ff,#fff); border: 1px solid #cfe0ff; border-radius: 10px; padding: 10px; margin-bottom: 14px; }
+.nlbox label { margin: 0 0 6px; color: var(--navy); font-weight: 600; }
+.nlbox textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 13px; font-family: inherit; }
+button.sm { padding: 6px 12px; font-size: 12px; margin-top: 6px; }
+.hint { font-size: 10px; color: var(--grey); font-weight: 400; margin-left: 6px; }
+.muted { font-size: 12px; color: var(--grey); font-style: italic; margin: 4px 0; }
+.empty { color: var(--grey); font-size: 14px; padding: 30px; text-align: center; background: #fff; border: 1px dashed var(--border); border-radius: 10px; }
+
+.ms { position: relative; }
+.ms-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-chip { background: var(--accent); color: #fff; border-radius: 14px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.ms-chip b { opacity: .7; margin-left: 3px; }
+.ms-input { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; margin-top: 4px; }
+.ms-menu { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 2px; background: #fff; border: 1px solid var(--border); border-radius: 6px; max-height: 240px; overflow-y: auto; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.ms-opt { padding: 7px 10px; font-size: 13px; cursor: pointer; }
+.ms-opt:hover { background: var(--light); }
+
+.advtoggle { width: 100%; text-align: left; background: #f0f4fb; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-top: 12px; font-size: 12px; color: var(--navy); font-weight: 600; cursor: pointer; }
+.advbox { border-left: 2px solid var(--accent); padding-left: 10px; margin-top: 8px; }
+.advbox h3.sub { font-size: 12px; margin: 14px 0 6px; color: var(--accent); }
+.num { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+.filters select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; }
+
+body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; background: #f6f8fc; }
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; background: var(--navy); color: #fff; }
+.brand { font-weight: 700; font-size: 18px; }
+.brand span { font-weight: 400; opacity: .7; font-size: 13px; margin-left: 8px; }
+.topfields { display: flex; gap: 8px; align-items: center; }
+.topfields input { padding: 6px 10px; border-radius: 6px; border: none; }
+.badge { background: rgba(255,255,255,.15); padding: 4px 10px; border-radius: 20px; font-size: 12px; }
+
+.body { display: flex; flex: 1; }
+.filters { width: 340px; background: #fff; border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; height: calc(100vh - 57px); }
+.filters h3 { margin: 18px 0 8px; color: var(--navy); font-size: 13px; text-transform: uppercase; letter-spacing: .5px; }
+.filters h3:first-child { margin-top: 0; }
+.filters label { display: block; font-size: 12px; color: var(--grey); margin: 10px 0 4px; }
+.filters input, .filters textarea, .filters select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; }
+.pf { background: #fff5e0; color: var(--amber); font-size: 10px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.check input { width: auto; }
+.row { display: flex; gap: 6px; margin-top: 6px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { border: 1px solid var(--border); background: #fff; color: var(--grey); border-radius: 16px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+button { cursor: pointer; }
+.ghost { background: #fff; border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 7px 12px; font-size: 13px; }
+
+main { flex: 1; padding: 20px; overflow-y: auto; height: calc(100vh - 57px); }
+.actions { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.primary { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
+.run { background: var(--green); color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
+.goal { display: flex; align-items: center; gap: 6px; }
+.goal label { font-size: 12px; color: var(--grey); }
+.goal input { width: 90px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+
+.card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.tam { font-size: 16px; margin-bottom: 12px; }
+.tam b { color: var(--accent); font-size: 20px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--grey); font-size: 11px; text-transform: uppercase; }
+.pill { padding: 2px 9px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+.pill.passed { background: #e3f6ec; color: var(--green); }
+.pill.failed { background: #fbe6e6; color: var(--red); }
+.pill.manual_review { background: #fff5e0; color: var(--amber); }
+.err { background: #fbe6e6; color: var(--red); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; }
+.jobhdr { font-size: 15px; margin-bottom: 6px; }
+.jobstats { color: var(--grey); font-size: 13px; margin-bottom: 10px; }
+.loc { margin-top: 10px; font-size: 12px; color: var(--grey); word-break: break-all; }
+code { background: var(--light); padding: 1px 6px; border-radius: 4px; }

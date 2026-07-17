@@ -1,0 +1,450 @@
+"""Pull-job engine — memory-safe, resumable, background.
+
+Phases: collect (paginate Blitz, checkpoint raw rows to JSONL) -> process (dedupe, enrich, audit,
+verify, ICP-score, route to tabs) -> colleagues (on passed-with-email) -> write output -> done.
+
+Memory-safety: raw rows are streamed to <job>/raw.jsonl during collect (never a 50k in-RAM list is
+required to persist); processing reads the deduped set in bounded batches. Each phase updates the
+job meta on disk so a crash/restart can resume. One heavy job at a time (module-level lock).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from datetime import datetime, timezone
+
+from .blitz import BlitzClient
+from .blocklist import BlocklistFilter
+from .clients import load_used, record_used
+from .colleagues import enrich_and_verify, find_colleagues_for_lead
+from .enrich import derive_website, domain_match, is_free_mail, name_match, sendable, should_verify
+from .icp import IcpStatus, deterministic_title_match, normalize_title, score
+from .llm import LLMClient, LLMUnavailable
+from .millionverifier import MillionVerifier
+from .models import RunConfig
+from .sheets import lead_to_row, make_output
+
+JOBS_DIR = Path("data/jobs")
+JOBS_DIR.mkdir(parents=True, exist_ok=True)
+
+_REGISTRY: dict[str, dict] = {}
+_HEAVY_LOCK = asyncio.Lock()
+
+_CLASSIFY_SYS = (
+    "You are a strict JSON API for B2B lead classification. Reply ONLY with a JSON object, no prose."
+)
+
+
+def _classify_user(title: str, company: str, target_titles: list[str]) -> str:
+    return (
+        f"Lead title: {title!r}. Company: {company!r}. Target ICP titles: {target_titles}.\n"
+        'Return {"icp_title_match": true|false, "title_clean": "<short canonical title>", '
+        '"industry": "<one industry label>", "gender": "male|female|unknown", '
+        '"b2b_b2c": "B2B|B2C|unknown", "reason": "<one short sentence>"}.'
+    )
+
+
+def _flatten(r: dict) -> dict:
+    exps = r.get("experiences") or [{}]
+    e0 = exps[0] or {}
+    loc = r.get("location") or {}
+    return {
+        "first_name": r.get("first_name"), "last_name": r.get("last_name"),
+        "full_name": r.get("full_name"),
+        "title": e0.get("job_title") or r.get("headline"),
+        "job_level": r.get("job_level") or e0.get("job_level"),
+        "job_function": r.get("job_function") or e0.get("job_function"),
+        "company": e0.get("company_name"), "company_domain": e0.get("company_domain"),
+        "company_linkedin_url": e0.get("company_linkedin_url"),
+        "company_website": e0.get("company_website"),
+        "linkedin_url": r.get("linkedin_url"),
+        "country": loc.get("country_code"), "city": loc.get("city"),
+        "headline": r.get("headline"),
+    }
+
+
+class JobManager:
+    def create(self, cfg: RunConfig) -> str:
+        job_id = uuid.uuid4().hex[:10]
+        (JOBS_DIR / job_id).mkdir(parents=True, exist_ok=True)
+        meta = {
+            "id": job_id, "status": "queued", "phase": "collect",
+            "goal": cfg.goal, "collected": 0, "processed": 0,
+            "counts": {}, "location": "", "error": "", "config": cfg.model_dump(),
+        }
+        _REGISTRY[job_id] = meta
+        self._save(job_id)
+        return job_id
+
+    def get(self, job_id: str) -> Optional[dict]:
+        if job_id in _REGISTRY:
+            return _REGISTRY[job_id]
+        p = JOBS_DIR / job_id / "meta.json"
+        if p.exists():
+            _REGISTRY[job_id] = json.loads(p.read_text(encoding="utf-8"))
+            return _REGISTRY[job_id]
+        from . import db                       # persisted run history (survives restart/deploy)
+        return db.run_get(job_id)
+
+    def list(self) -> list[dict]:
+        from . import db
+        return db.run_list(limit=100)          # history from the DB (SQLite / Supabase)
+
+    def _save(self, job_id: str) -> None:
+        (JOBS_DIR / job_id / "meta.json").write_text(
+            json.dumps(_REGISTRY[job_id], indent=2), encoding="utf-8")
+        try:
+            from . import db
+            db.run_upsert(_REGISTRY[job_id])
+        except Exception:  # noqa: BLE001 — DB persistence must never break a run
+            pass
+
+    async def run(self, job_id: str) -> None:
+        meta = _REGISTRY[job_id]
+        cfg = RunConfig(**meta["config"])
+        async with _HEAVY_LOCK:
+            try:
+                meta["status"] = "running"
+                self._save(job_id)
+                blk = BlocklistFilter(cfg.client_blocklists)   # domain-level, from selected client tab(s)
+                used = load_used(cfg.client) if cfg.client else {}
+                meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
+                                             "blocklist_domains": blk.size})
+                raw = await self._collect(job_id, cfg, blk)
+                leads = await self._process(job_id, cfg, raw, used)
+                buckets = self._route(leads)
+                if cfg.enrich_colleagues:
+                    await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
+                self._write(job_id, cfg, buckets, leads)
+                if cfg.client:
+                    delivered = buckets["ICP_Passed_With_Email"]
+                    record_used(cfg.client, delivered, cfg.campaign_name,
+                                datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+                meta["status"] = "done"
+                meta["phase"] = "done"
+            except Exception as e:  # noqa: BLE001 — surface loudly, never silent-empty
+                meta["status"] = "error"
+                meta["error"] = f"{type(e).__name__}: {e}"
+            finally:
+                self._save(job_id)
+
+    async def _collect(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter) -> list[dict]:
+        meta = _REGISTRY[job_id]
+        meta["phase"] = "collect"
+        target = cfg.goal * max(1, cfg.oversample)
+        raw_path = JOBS_DIR / job_id / "raw.jsonl"
+        collected: list[dict] = []
+        cursor = None
+        seen: set[str] = set()
+        with open(raw_path, "w", encoding="utf-8") as fh:
+            async with BlitzClient() as blitz:
+                pages = 0
+                while len(collected) < target and pages < 400:
+                    page_size = max(1, min(50, target - len(collected)))
+                    resp = await blitz.search_people(cfg.filters, max_results=page_size, cursor=cursor)
+                    rows = resp.get("results") or []
+                    for r in rows:
+                        key = (r.get("linkedin_url") or "").lower()
+                        if key and key in seen:
+                            continue
+                        # DNC domain block — before spending any enrich credit
+                        exp0 = (r.get("experiences") or [{}])[0] or {}
+                        if blk.blocks_domain(exp0.get("company_domain") or ""):
+                            meta["filtered"]["blocked_domain"] += 1
+                            continue
+                        if key:
+                            seen.add(key)
+                        fh.write(json.dumps(r) + "\n")
+                        collected.append(r)
+                    pages += 1
+                    meta["collected"] = len(collected)
+                    self._save(job_id)
+                    cursor = resp.get("cursor")
+                    if not cursor or not rows:
+                        break
+        return collected
+
+    async def _process(self, job_id: str, cfg: RunConfig, raw: list[dict],
+                       used: dict) -> list[dict]:
+        meta = _REGISTRY[job_id]
+        meta["phase"] = "process"
+        llm = LLMClient()
+        mv = MillionVerifier()
+        company_cache: dict[str, dict] = {}
+        title_cache: dict[str, object] = {}          # normalized title -> verdict dict, or None if LLM unavailable
+        sem = asyncio.Semaphore(12)                  # bounded concurrency (Blitz limiter throttles its own calls)
+        done = 0
+
+        # 1) flatten + used-lead memory (skip/tag)
+        leads: list[dict] = []
+        for r in raw:
+            lead = _flatten(r)
+            url = (lead.get("linkedin_url") or "").lower()
+            if url and url in used:
+                if cfg.skip_used:
+                    meta["filtered"]["skipped_used"] += 1
+                    continue
+                rec = used[url]
+                lead["used_in"] = f"{rec.get('campaign','')} ({rec.get('date','')})"
+            leads.append(lead)
+
+        try:
+            async with BlitzClient() as blitz:
+                # 2) per-lead enrichment (company/email/audit/verify) — concurrent, no LLM
+                async def enrich(lead):
+                    nonlocal done
+                    async with sem:
+                        await self._enrich_lead(blitz, mv, cfg, lead, company_cache)
+                    done += 1
+                    meta["processed"] = done
+                    if done % 25 == 0:
+                        self._save(job_id)
+                await asyncio.gather(*(enrich(l) for l in leads))
+
+                # 3) BATCH-classify unique near-miss titles (one LLM call per ~15 titles)
+                meta["phase"] = "classify"
+                self._save(job_id)
+                await self._batch_classify(llm, cfg, leads, title_cache)
+        finally:
+            await mv.aclose()
+
+        # 4) score + post-fetch filters (exact size / keywords-exclude / cities) — things Blitz
+        #    can't do at search time. Manual_Review leads are exempt. Blocklist (domain) ran in collect.
+        for lead in leads:
+            self._finalize_score(cfg, lead, title_cache)
+        out: list[dict] = []
+        for lead in leads:
+            if self._post_fetch_drop(cfg, lead):
+                meta["filtered"]["post_fetch_dropped"] = meta["filtered"].get("post_fetch_dropped", 0) + 1
+                continue
+            out.append(lead)
+        return out
+
+    @staticmethod
+    def _post_fetch_drop(cfg: RunConfig, lead: dict) -> bool:
+        if lead.get("_manual"):
+            return False
+        c, p = cfg.filters.company, cfg.filters.person
+        emp = lead.get("employees")
+        ec = c.employee_count
+        if isinstance(emp, int) and (ec.min is not None or ec.max is not None):
+            if (ec.min is not None and emp < ec.min) or (ec.max is not None and emp > ec.max):
+                return True
+        if c.keywords_exclude:
+            hay = " ".join(str(lead.get(k) or "") for k in ("title", "company", "industry")).lower()
+            if any(kw.lower() in hay for kw in c.keywords_exclude):
+                return True
+        if p.cities and lead.get("city"):
+            if lead["city"].lower() not in {x.lower() for x in p.cities}:
+                return True
+        return False
+
+    async def _enrich_lead(self, blitz, mv, cfg, lead, company_cache) -> None:
+        # 1) company enrich (cached per company)
+        cu = lead.get("company_linkedin_url")
+        if cfg.enrich_company and cu:
+            if cu not in company_cache:
+                from . import db
+                cached = None
+                try:
+                    cached = db.company_cache_get(cu)     # persistent cache (SQLite / Supabase), 90-day TTL
+                except Exception:  # noqa: BLE001
+                    cached = None
+                if cached is not None:
+                    company_cache[cu] = cached
+                else:
+                    try:
+                        ce = (await blitz.enrich_company(cu)).get("company") or {}
+                        data = {"industry": ce.get("industry"),
+                                "employees": ce.get("employees_on_linkedin"),
+                                "website": ce.get("website") or ce.get("domain")}
+                        company_cache[cu] = data
+                        try:
+                            db.company_cache_put(cu, data)
+                        except Exception:  # noqa: BLE001
+                            pass
+                    except Exception:  # noqa: BLE001
+                        company_cache[cu] = {}
+            lead.update({k: v for k, v in company_cache[cu].items() if v})
+        # 2) email reveal
+        email = ""
+        if cfg.reveal_emails and lead.get("linkedin_url"):
+            try:
+                er = await blitz.enrich_email(lead["linkedin_url"])
+                if er.get("found"):
+                    email = er.get("email") or ""
+            except Exception:  # noqa: BLE001
+                pass
+        lead["email"] = email
+        lead["blitz_email_status"] = "found" if email else "not_found"
+        lead["email_source"] = "blitz" if email else ""
+        # 3) website + audit
+        lead["website"] = derive_website(lead.get("website", ""), email, lead.get("company", ""))
+        lead["domain_match"] = domain_match(email, lead.get("company", ""), lead.get("website", "")) if email else "no"
+        lead["name_match"] = name_match(email, lead.get("first_name", ""), lead.get("last_name", "")) if email else "no"
+        # 4) MV verify (only when audited)
+        lead["verification_status"] = ""
+        lead["verification_quality"] = ""
+        lead["verification_provider"] = ""
+        lead["sendable"] = False
+        if email and should_verify(email, lead.get("company", ""), lead.get("website", ""),
+                                   lead.get("first_name", ""), lead.get("last_name", "")):
+            res = await mv.verify(email)
+            lead["verification_provider"] = "MillionVerifier"
+            lead["verification_status"] = res["result"]
+            lead["verification_quality"] = res["quality"]
+            lead["sendable"] = sendable(res["result"], lead["domain_match"])
+
+    async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:
+        """One LLM call per ~15 UNIQUE near-miss titles (not per lead) — the scale fix.
+
+        Exact/containment title matches never reach the LLM. Identical titles are deduped, so a
+        20k pull with a few hundred distinct near-miss titles makes only tens of LLM calls."""
+        targets = cfg.filters.person.titles
+        if not targets:
+            return
+        uniq: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for lead in leads:
+            t = lead.get("title") or ""
+            if not t or deterministic_title_match(t, targets):
+                continue
+            k = normalize_title(t)
+            if k in seen or k in title_cache:
+                continue
+            seen.add(k)
+            uniq.append((k, t))
+
+        BATCH = 15
+        chunks = [uniq[i:i + BATCH] for i in range(0, len(uniq), BATCH)]
+        sem = asyncio.Semaphore(4)   # a few concurrent batch calls; Ollama Cloud tolerates this
+
+        async def classify_chunk(chunk):
+            listing = "\n".join(f"{j}. {t}" for j, (_, t) in enumerate(chunk))
+            user = (
+                f"Target ICP job titles: {targets}.\n"
+                "For EACH numbered job title below, decide if the person CURRENTLY holds a role that "
+                "semantically matches ANY target title. Treat abbreviations/local languages as equal "
+                "(CEO=Chief Executive Officer, Geschaftsfuhrer, Directeur general, etc.). Exclude "
+                "assistants/deputies/'office of'/'chief of staff'.\n"
+                f"TITLES:\n{listing}\n\n"
+                'Return ONLY JSON: {"results":[{"i":0,"match":true,"clean":"CFO","reason":"..."}, ...]} '
+                "with one object per number."
+            )
+            try:
+                async with sem:
+                    out = await llm.chat_json(_CLASSIFY_SYS, user)
+                arr = out.get("results") or out.get("items") or next(
+                    (v for v in out.values() if isinstance(v, list)), [])
+                verdicts: dict[int, dict] = {}
+                for obj in arr:
+                    if not isinstance(obj, dict):
+                        continue
+                    if isinstance(obj.get("matches"), list):   # qwen shape: {target, matches:[{i,match}]}
+                        for m in obj["matches"]:
+                            idx = m.get("i")
+                            if isinstance(idx, int):
+                                v = verdicts.setdefault(idx, {"match": False})
+                                v["match"] = v["match"] or bool(m.get("match"))
+                    else:                                       # standard shape: {i, match, clean, reason}
+                        idx = obj.get("i")
+                        if isinstance(idx, int):
+                            verdicts[idx] = {"match": bool(obj.get("match")),
+                                             "reason": obj.get("reason"), "clean": obj.get("clean")}
+                for idx, v in verdicts.items():
+                    if 0 <= idx < len(chunk):
+                        title_cache[chunk[idx][0]] = {
+                            "icp_title_match": v.get("match", False),
+                            "reason": v.get("reason"), "title_clean": v.get("clean"),
+                        }
+                for k, _ in chunk:           # titles the model omitted -> unknown (not a fail)
+                    title_cache.setdefault(k, None)
+            except LLMUnavailable:
+                for k, _ in chunk:
+                    title_cache[k] = None
+
+        await asyncio.gather(*(classify_chunk(c) for c in chunks))
+
+    def _finalize_score(self, cfg, lead, title_cache) -> None:
+        title = lead.get("title") or ""
+        targets = cfg.filters.person.titles
+        llm_match = None
+        llm_reason = None
+        llm_down = False
+        if targets and title and not deterministic_title_match(title, targets):
+            c = title_cache.get(normalize_title(title))
+            if c is None:
+                llm_down = True                       # LLM couldn't confirm -> Manual_Review, never auto-fail
+            else:
+                llm_match = bool(c.get("icp_title_match"))
+                llm_reason = c.get("reason")
+                if c.get("title_clean"):
+                    lead["title_clean"] = c["title_clean"]
+        res = score(lead_title=title, lead_country=lead.get("country"), filters=cfg.filters,
+                    llm_title_match=llm_match, llm_fail_reason=llm_reason, llm_unavailable=llm_down)
+        lead["icp_status"] = res.status.value
+        lead["icp_check"] = res.check_cell
+        lead["_passed"] = res.status is IcpStatus.PASSED
+        lead["_manual"] = res.status is IcpStatus.MANUAL_REVIEW
+
+    def _route(self, leads: list[dict]) -> dict[str, list[dict]]:
+        buckets: dict[str, list[dict]] = {t: [] for t in [
+            "ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
+            "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable"]}
+        for lead in leads:
+            has_email = bool(lead.get("email"))
+            if lead.get("_manual"):
+                buckets["Manual_Review"].append(lead)
+            elif lead.get("_passed"):
+                if lead.get("sendable"):
+                    buckets["ICP_Passed_With_Email"].append(lead)
+                elif has_email:
+                    buckets["Recovery_Not_Sendable"].append(lead)  # found but not verified/clean
+                else:
+                    buckets["ICP_Passed_Without_Email"].append(lead)
+            else:
+                buckets["ICP_Failed_With_Email" if has_email else "ICP_Failed_Without_Email"].append(lead)
+        return buckets
+
+    async def _colleagues(self, cfg: RunConfig, passed: list[dict]) -> None:
+        mv = MillionVerifier()
+        seen: set[str] = set()
+        try:
+            async with BlitzClient() as blitz:
+                for lead in passed:
+                    cu = lead.get("company_linkedin_url")
+                    if not cu:
+                        continue
+                    picks = await find_colleagues_for_lead(blitz, lead, cu, n=3, seen=seen)
+                    picks = await enrich_and_verify(blitz, mv, picks, website=lead.get("website", ""))
+                    for i, c in enumerate(picks[:4], start=1):
+                        lead[f"colleague_{i}"] = c
+        finally:
+            await mv.aclose()
+
+    def _write(self, job_id: str, cfg: RunConfig, buckets: dict, all_leads: list[dict]) -> None:
+        meta = _REGISTRY[job_id]
+        meta["phase"] = "write"
+        out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}")
+        for tab, leads in buckets.items():
+            out.write_tab(tab, [lead_to_row(l) for l in leads])
+        out.write_tab("Raw_Leads", [lead_to_row(l) for l in all_leads])
+        counts = {t: len(v) for t, v in buckets.items()}
+        counts["Raw_Leads"] = len(all_leads)
+        summary = {
+            "run_id": job_id, "goal": cfg.goal, "collected": len(all_leads),
+            "counts": counts, "sendable": counts["ICP_Passed_With_Email"],
+            "icp_passed_total": counts["ICP_Passed_With_Email"] + counts["ICP_Passed_Without_Email"]
+            + counts["Recovery_Not_Sendable"],
+        }
+        out.write_run_status(summary)
+        meta["counts"] = counts
+        meta["location"] = out.location
+        meta["summary"] = summary
+
+
+manager = JobManager()

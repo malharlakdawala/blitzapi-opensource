@@ -1,0 +1,211 @@
+"""Persistent storage (SQLAlchemy) — SQLite locally, Supabase Postgres in production.
+
+Switching to Supabase is just setting DATABASE_URL to the Supabase Postgres connection string
+(Supabase dashboard → Project Settings → Database → Connection string → URI). Tables are created
+automatically on startup. Stores: presets, run history, used-lead memory, company-enrich cache.
+"""
+from __future__ import annotations
+
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional
+
+from sqlalchemy import JSON, BigInteger, Column, Float, Integer, String, Text, create_engine, select
+from sqlalchemy.orm import declarative_base, sessionmaker
+
+from .config import get_settings
+
+Base = declarative_base()
+
+
+class Preset(Base):
+    __tablename__ = "presets"
+    name = Column(String(200), primary_key=True)
+    filters = Column(JSON, nullable=False)
+    updated_at = Column(Float, default=time.time)
+
+
+class UsedLead(Base):
+    __tablename__ = "used_leads"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    client = Column(String(120), index=True, nullable=False)
+    url = Column(String(400), index=True, nullable=False)
+    email = Column(String(320), default="")
+    campaign = Column(String(250), default="")
+    date = Column(String(20), default="")
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    id = Column(String(20), primary_key=True)
+    status = Column(String(20), index=True)
+    phase = Column(String(20))
+    goal = Column(Integer)
+    collected = Column(Integer, default=0)
+    processed = Column(Integer, default=0)
+    location = Column(Text, default="")
+    error = Column(Text, default="")
+    counts = Column(JSON, default=dict)
+    summary = Column(JSON, default=dict)
+    config = Column(JSON, default=dict)
+    created_at = Column(Float, default=time.time)
+    updated_at = Column(Float, default=time.time)
+
+
+class CompanyCache(Base):
+    __tablename__ = "company_cache"
+    company_linkedin_url = Column(String(400), primary_key=True)
+    industry = Column(String(200), default="")
+    employees = Column(BigInteger, nullable=True)
+    website = Column(String(300), default="")
+    fetched_at = Column(Float, default=time.time)
+
+
+_engine = None
+_Session = None
+
+
+def _make_engine():
+    s = get_settings()
+    url = s.database_url
+    if url.startswith("sqlite"):
+        Path("data").mkdir(parents=True, exist_ok=True)
+        return create_engine(url, connect_args={"check_same_thread": False})
+    # Postgres / Supabase — pool_pre_ping avoids stale connections
+    return create_engine(url, pool_pre_ping=True, pool_recycle=1800)
+
+
+def init_db() -> None:
+    global _engine, _Session
+    if _engine is None:
+        _engine = _make_engine()
+        _Session = sessionmaker(bind=_engine, expire_on_commit=False)
+        Base.metadata.create_all(_engine)
+
+
+@contextmanager
+def session():
+    if _Session is None:
+        init_db()
+    s = _Session()
+    try:
+        yield s
+        s.commit()
+    except Exception:
+        s.rollback()
+        raise
+    finally:
+        s.close()
+
+
+# ---------------------------------------------------------------- presets
+def preset_list() -> list[str]:
+    with session() as s:
+        return sorted(r[0] for r in s.execute(select(Preset.name)).all())
+
+
+def preset_get(name: str) -> Optional[dict]:
+    with session() as s:
+        row = s.get(Preset, name)
+        return dict(row.filters) if row else None
+
+
+def preset_save(name: str, filters: dict) -> None:
+    with session() as s:
+        row = s.get(Preset, name)
+        if row:
+            row.filters = filters
+            row.updated_at = time.time()
+        else:
+            s.add(Preset(name=name, filters=filters, updated_at=time.time()))
+
+
+def preset_delete(name: str) -> bool:
+    with session() as s:
+        row = s.get(Preset, name)
+        if not row:
+            return False
+        s.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------- used-lead memory
+def used_load(client: str) -> dict[str, dict]:
+    with session() as s:
+        rows = s.execute(select(UsedLead).where(UsedLead.client == client)).scalars().all()
+        out: dict[str, dict] = {}
+        for r in rows:
+            if r.url and r.url not in out:
+                out[r.url] = {"campaign": r.campaign, "date": r.date, "email": r.email}
+        return out
+
+
+def used_record(client: str, rows: list[dict], campaign: str, date: str) -> int:
+    n = 0
+    with session() as s:
+        for r in rows:
+            url = (r.get("linkedin_url") or "").lower()
+            if url and not r.get("used_in"):
+                s.add(UsedLead(client=client, url=url, email=r.get("email", ""),
+                               campaign=campaign, date=date))
+                n += 1
+    return n
+
+
+# ---------------------------------------------------------------- runs
+def run_upsert(meta: dict) -> None:
+    with session() as s:
+        row = s.get(Run, meta["id"])
+        if row is None:
+            row = Run(id=meta["id"], created_at=time.time())
+            s.add(row)
+        row.status = meta.get("status")
+        row.phase = meta.get("phase")
+        row.goal = meta.get("goal")
+        row.collected = meta.get("collected", 0)
+        row.processed = meta.get("processed", 0)
+        row.location = meta.get("location", "")
+        row.error = meta.get("error", "")
+        row.counts = meta.get("counts", {})
+        row.summary = meta.get("summary", {})
+        row.config = meta.get("config", {})
+        row.updated_at = time.time()
+
+
+def run_get(run_id: str) -> Optional[dict]:
+    with session() as s:
+        r = s.get(Run, run_id)
+        if not r:
+            return None
+        return {"id": r.id, "status": r.status, "phase": r.phase, "goal": r.goal,
+                "collected": r.collected, "processed": r.processed, "location": r.location,
+                "error": r.error, "counts": r.counts, "summary": r.summary}
+
+
+def run_list(limit: int = 50) -> list[dict]:
+    with session() as s:
+        rows = s.execute(select(Run).order_by(Run.created_at.desc()).limit(limit)).scalars().all()
+        return [{"id": r.id, "status": r.status, "goal": r.goal, "counts": r.counts,
+                 "location": r.location, "created_at": r.created_at} for r in rows]
+
+
+# ---------------------------------------------------------------- company cache
+def company_cache_get(url: str, ttl_days: int = 90) -> Optional[dict]:
+    with session() as s:
+        r = s.get(CompanyCache, url)
+        if r and (time.time() - (r.fetched_at or 0)) < ttl_days * 86400:
+            return {"industry": r.industry, "employees": r.employees, "website": r.website}
+        return None
+
+
+def company_cache_put(url: str, data: dict) -> None:
+    with session() as s:
+        r = s.get(CompanyCache, url)
+        if r is None:
+            r = CompanyCache(company_linkedin_url=url)
+            s.add(r)
+        r.industry = data.get("industry") or ""
+        r.employees = data.get("employees")
+        r.website = data.get("website") or ""
+        r.fetched_at = time.time()

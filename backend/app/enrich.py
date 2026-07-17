@@ -1,0 +1,129 @@
+"""Email audit (domain-match + name-match), free-mail exclusion, website derivation, Sendable.
+
+Ported from n8n Sub-C "Email Audit (Domain + Name)". Only emails that pass the audit are sent to
+MillionVerifier. `Sendable = MV result == 'ok' AND Domain Match == 'yes'` (both gates required —
+the domain gate stops a person's personal/other-employer email shipping as clean).
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Optional
+
+# ~60 free / generic mail domains — an email on any of these is NOT a corporate match.
+FREE_MAIL = {
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "yahoo.co.in", "yahoo.fr",
+    "yahoo.de", "yahoo.es", "yahoo.it", "ymail.com", "rocketmail.com",
+    "hotmail.com", "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es",
+    "outlook.com", "outlook.fr", "outlook.de", "live.com", "live.co.uk", "live.nl",
+    "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "protonmail.com", "proton.me",
+    "pm.me", "gmx.com", "gmx.de", "gmx.net", "web.de", "t-online.de", "freenet.de",
+    "mail.com", "zoho.com", "yandex.com", "yandex.ru", "mail.ru",
+    "ziggo.nl", "kpnmail.nl", "planet.nl", "home.nl", "hetnet.nl", "xs4all.nl",
+    "telenet.be", "skynet.be", "wanadoo.fr", "orange.fr", "free.fr", "sfr.fr", "laposte.net",
+    "libero.it", "tin.it", "virgilio.it", "terra.com", "bol.com.br", "uol.com.br",
+    "qq.com", "163.com", "126.com", "naver.com",
+}
+
+_CC_SLD = {"co.uk", "com.au", "co.nz", "co.za", "com.br", "co.in", "co.jp", "com.mx", "com.sg"}
+_ENT_SUFFIX = re.compile(
+    r"\b(gmbh|bv|b\.v\.|nv|n\.v\.|llc|ltd|limited|inc|corp|corporation|co|company|ag|sa|s\.a\.|"
+    r"srl|spa|plc|group|holding|holdings|international|global)\b")
+
+
+def _ascii(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def normalize_domain(value: str) -> str:
+    v = _ascii(value).strip()
+    v = re.sub(r"^https?://", "", v)
+    v = re.sub(r"^www\.", "", v)
+    v = v.split("/")[0].split("?")[0].strip()
+    return v
+
+
+def root_label(domain: str) -> str:
+    """The registrable label: 'foo.co.uk' -> 'foo', 'foo.com' -> 'foo'."""
+    d = normalize_domain(domain)
+    if not d or "." not in d:
+        return d
+    parts = d.split(".")
+    last2 = ".".join(parts[-2:])
+    if last2 in _CC_SLD and len(parts) >= 3:
+        return parts[-3]
+    return parts[-2]
+
+
+def company_slug(name: str) -> str:
+    s = _ascii(name)
+    s = _ENT_SUFFIX.sub(" ", s)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def is_free_mail(email: str) -> bool:
+    dom = (email.split("@", 1)[1].lower() if "@" in email else "")
+    return dom in FREE_MAIL
+
+
+def domain_match(email: str, company_name: str = "", website: str = "") -> str:
+    """'yes' if the email domain matches the company website root or company-name slug; else 'no'.
+    Free-mail always 'no'."""
+    if "@" not in (email or ""):
+        return "no"
+    if is_free_mail(email):
+        return "no"
+    email_root = root_label(email.split("@", 1)[1])
+    if not email_root:
+        return "no"
+    web_root = root_label(website) if website else ""
+    if web_root and (web_root == email_root or web_root in email_root or email_root in web_root):
+        return "yes"
+    slug = company_slug(company_name)
+    if slug and (slug == email_root or slug in email_root or email_root in slug):
+        return "yes"
+    return "no"
+
+
+def name_match(email: str, first_name: str = "", last_name: str = "") -> str:
+    if "@" not in (email or ""):
+        return "no"
+    prefix = re.sub(r"[^a-z0-9]", "", _ascii(email.split("@", 1)[0]))
+    f = re.sub(r"[^a-z0-9]", "", _ascii(first_name))
+    l = re.sub(r"[^a-z0-9]", "", _ascii(last_name))
+    checks: list[bool] = []
+    if f and len(f) >= 2:
+        checks.append(f in prefix)
+    if l and len(l) >= 2:
+        checks.append(l in prefix)
+    if f and l:
+        fi, li = f[0], l[0]
+        checks += [
+            prefix == fi + l, prefix == f + li, prefix == f + l, prefix == l + f,
+            prefix == l + fi, prefix == li + f,
+        ]
+    return "yes" if any(checks) else "no"
+
+
+def should_verify(email: str, company_name: str = "", website: str = "",
+                  first_name: str = "", last_name: str = "") -> bool:
+    """Gate before spending a MillionVerifier credit: domain AND name must plausibly match."""
+    return (domain_match(email, company_name, website) == "yes"
+            and name_match(email, first_name, last_name) == "yes")
+
+
+def sendable(mv_result: str, dmatch: str) -> bool:
+    return (mv_result or "").lower() == "ok" and dmatch == "yes"
+
+
+def derive_website(company_website: str = "", email: str = "", company_name: str = "") -> str:
+    """3-tier: real company website -> non-free email domain -> synthesized slug.com."""
+    if company_website:
+        return normalize_domain(company_website)
+    if email and "@" in email and not is_free_mail(email):
+        dom = normalize_domain(email.split("@", 1)[1])
+        if "." in dom:
+            return dom
+    slug = company_slug(company_name)
+    return f"{slug}.com" if slug else ""

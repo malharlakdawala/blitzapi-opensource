@@ -1,0 +1,56 @@
+"""FastAPI app — Sales Boutique ICP Prospector backend."""
+from __future__ import annotations
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import __version__
+from .config import get_settings
+from .routers import clients, domains, jobs, meta, presets, search
+
+settings = get_settings()
+
+app = FastAPI(title="ICP Prospector API", version=__version__)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def api_key_gate(request, call_next):
+    """If APP_API_KEY is set, require it on /api/* (except health). Blank = open (local dev)."""
+    if settings.app_api_key and request.url.path.startswith("/api"):
+        if request.headers.get("x-api-key") != settings.app_api_key:
+            raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
+    return await call_next(request)
+
+
+@app.on_event("startup")
+async def _startup() -> None:
+    from .db import init_db
+    init_db()   # create tables (SQLite locally / Supabase Postgres when DATABASE_URL points there)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {
+        "status": "ok",
+        "version": __version__,
+        "llm_provider": settings.llm_provider,
+        "llm_model": settings.ollama_model if settings.llm_provider == "ollama" else settings.anthropic_model,
+        "blitz_configured": bool(settings.blitz_api_key),
+        "mv_configured": bool(settings.mv_api_key),
+    }
+
+
+app.include_router(meta.router)
+app.include_router(search.router)
+app.include_router(jobs.router)
+app.include_router(presets.router)
+app.include_router(clients.router)
+app.include_router(domains.router)
