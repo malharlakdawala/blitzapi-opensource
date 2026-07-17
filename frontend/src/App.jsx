@@ -127,7 +127,7 @@ export default function App() {
   const acceptedSug = suggestions.filter((s) => !rejectedSug.includes(s.domain));
 
   const startPull = () => run("pull", async () => {
-    if (!forcefit.length) return setErr("Force-fit industries are required before running a pull.");
+    // Force-fit is optional — when empty, every lead is classified "Fallback" server-side.
     if (!spFallback.trim()) return setErr("Social proof (fallback) is required before running a pull.");
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
@@ -248,7 +248,7 @@ export default function App() {
           <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
 
           <h3>🎯 Campaign &amp; enrichment <span className="req">required</span></h3>
-          <label>Force-fit industries <span className="req">*</span> <span className="hint">your own labels — type &amp; Enter (SaaS, Fintech, Agencies…)</span></label>
+          <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything classified “Fallback”</span></label>
           <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
           <label>Social proof per industry <span className="hint">use the SAME labels: Label = proof, one per line</span></label>
           <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />

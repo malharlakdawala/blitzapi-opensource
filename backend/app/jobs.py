@@ -629,6 +629,12 @@ class JobManager:
                     l["target_industry"] = obj["force_fit"]
 
         await asyncio.gather(*(do(c) for c in chunks))
+        # Force-fit is optional: any lead without a classification (no force-fit list, or the LLM
+        # didn't assign one) falls back to "Fallback" — mirrors the n8n Build Force-Fit default.
+        for l in leads:
+            if not l.get("force_fit_industry"):
+                l["force_fit_industry"] = "Fallback"
+                l["target_industry"] = "Fallback"
 
     def _apply_social_proof(self, cfg: RunConfig, leads: list[dict]) -> None:
         smap = {k.lower(): v for k, v in (cfg.social_proof_map or {}).items()}
