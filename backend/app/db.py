@@ -56,9 +56,7 @@ class Run(Base):
 class CompanyCache(Base):
     __tablename__ = "company_cache"
     company_linkedin_url = Column(String(400), primary_key=True)
-    industry = Column(String(200), default="")
-    employees = Column(BigInteger, nullable=True)
-    website = Column(String(300), default="")
+    data = Column(JSON, default=dict)          # full company payload (industry, employees, hq, desc, keywords…)
     fetched_at = Column(Float, default=time.time)
 
 
@@ -195,7 +193,7 @@ def company_cache_get(url: str, ttl_days: int = 90) -> Optional[dict]:
     with session() as s:
         r = s.get(CompanyCache, url)
         if r and (time.time() - (r.fetched_at or 0)) < ttl_days * 86400:
-            return {"industry": r.industry, "employees": r.employees, "website": r.website}
+            return dict(r.data or {})
         return None
 
 
@@ -205,7 +203,5 @@ def company_cache_put(url: str, data: dict) -> None:
         if r is None:
             r = CompanyCache(company_linkedin_url=url)
             s.add(r)
-        r.industry = data.get("industry") or ""
-        r.employees = data.get("employees")
-        r.website = data.get("website") or ""
+        r.data = data
         r.fetched_at = time.time()

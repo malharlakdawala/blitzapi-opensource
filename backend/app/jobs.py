@@ -22,6 +22,7 @@ from .blitz import BlitzClient
 from .blocklist import BlocklistFilter
 from .clients import load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
+from .currentrole import title_match_label
 from .enrich import (derive_website, domain_match, is_free_mail, name_match, pattern_candidates,
                      sendable, should_verify)
 from .icp import IcpStatus, deterministic_title_match, normalize_title, score
@@ -39,6 +40,7 @@ _HEAVY_LOCK = asyncio.Lock()
 _CLASSIFY_SYS = (
     "You are a strict JSON API for B2B lead classification. Reply ONLY with a JSON object, no prose."
 )
+_NORM_SYS = "You normalize B2B lead fields. Reply ONLY with a JSON object, no prose."
 
 
 def _classify_user(title: str, company: str, target_titles: list[str]) -> str:
@@ -233,6 +235,14 @@ class JobManager:
         finally:
             await mv.aclose()
 
+        # 3c) normalize fields (gender, cleaned title/plural, B2B/B2C, department, industry) via LLM,
+        #     then social proof from the map — deliverable leads only
+        if deliverable:
+            meta["phase"] = "normalize"
+            self._save(job_id)
+            await self._batch_normalize(llm, deliverable)
+        self._apply_social_proof(cfg, leads)
+
         # 4) post-fetch filters (exact size / keywords-exclude / cities) — Manual_Review exempt
         out: list[dict] = []
         for lead in leads:
@@ -277,9 +287,17 @@ class JobManager:
                 else:
                     try:
                         ce = (await blitz.enrich_company(cu)).get("company") or {}
+                        hq = ce.get("hq") or {}
+                        specialties = ce.get("specialties")
                         data = {"industry": ce.get("industry"),
                                 "employees": ce.get("employees_on_linkedin"),
-                                "website": ce.get("website") or ce.get("domain")}
+                                "website": ce.get("website") or ce.get("domain"),
+                                "company_clean": ce.get("name"),
+                                "hq_city": hq.get("city"),
+                                "hq_country": hq.get("country_code") or hq.get("country"),
+                                "description": (ce.get("description") or ce.get("about") or ce.get("tagline") or "")[:600],
+                                "company_keywords": ", ".join(specialties) if isinstance(specialties, list)
+                                else (ce.get("keywords") or "")}
                         company_cache[cu] = data
                         try:
                             db.company_cache_put(cu, data)
@@ -408,6 +426,60 @@ class JobManager:
 
         await asyncio.gather(*(classify_chunk(c) for c in chunks))
 
+    async def _batch_normalize(self, llm, leads: list[dict]) -> None:
+        """One LLM call per ~10 deliverable leads -> gender, cleaned title (+plural), B2B/B2C,
+        department, cleaned industry. Best-effort; silent on LLM failure."""
+        BATCH = 10
+        chunks = [leads[i:i + BATCH] for i in range(0, len(leads), BATCH)]
+        sem = asyncio.Semaphore(4)
+
+        async def do(chunk):
+            listing = "\n".join(
+                f"{j}. name={l.get('first_name','')} {l.get('last_name','')}; title={l.get('title','')}; "
+                f"company={l.get('company','')}; industry={l.get('industry','')}"
+                for j, l in enumerate(chunk))
+            user = (
+                "Normalize each numbered B2B lead.\n" + listing + "\n\n"
+                'Return {"results":[{"i":0,"gender":"male|female|unknown","title_clean":"short canonical title",'
+                '"title_plural":"lowercase plural of the title","b2b_b2c":"B2B|B2C|unknown",'
+                '"department":"e.g. Finance / Marketing / Operations","industry":"clean industry label"}]}'
+            )
+            try:
+                async with sem:
+                    out = await llm.chat_json(_NORM_SYS, user)
+            except LLMUnavailable:
+                return
+            arr = out.get("results") or out.get("items") or next(
+                (v for v in out.values() if isinstance(v, list)), [])
+            for obj in arr:
+                idx = obj.get("i")
+                if not (isinstance(idx, int) and 0 <= idx < len(chunk)):
+                    continue
+                l = chunk[idx]
+                if obj.get("gender"):
+                    l["gender"] = obj["gender"]
+                if obj.get("title_clean"):
+                    l["title_clean"] = obj["title_clean"]
+                if obj.get("title_plural"):
+                    l["title_plural"] = obj["title_plural"]
+                if obj.get("b2b_b2c"):
+                    l["b2b_b2c"] = obj["b2b_b2c"]
+                if obj.get("department") and not l.get("job_function"):
+                    l["job_function"] = obj["department"]
+                if obj.get("industry") and not l.get("industry"):
+                    l["industry_clean"] = obj["industry"]
+
+        await asyncio.gather(*(do(c) for c in chunks))
+
+    def _apply_social_proof(self, cfg: RunConfig, leads: list[dict]) -> None:
+        smap = {k.lower(): v for k, v in (cfg.social_proof_map or {}).items()}
+        fb = cfg.social_proof_fallback or ""
+        if not smap and not fb:
+            return
+        for l in leads:
+            ind = (l.get("industry_clean") or l.get("industry") or "").lower()
+            l["social_proof"] = smap.get(ind, fb)
+
     def _finalize_score(self, cfg, lead, title_cache) -> None:
         title = lead.get("title") or ""
         targets = cfg.filters.person.titles
@@ -429,6 +501,15 @@ class JobManager:
         lead["icp_check"] = res.check_cell
         lead["_passed"] = res.status is IcpStatus.PASSED
         lead["_manual"] = res.status is IcpStatus.MANUAL_REVIEW
+
+        # "Only current role" enforcement + Title Match label (current/past)
+        tm = title_match_label(targets, title, lead.get("headline", ""), cfg.filters.person.include_headline)
+        lead["title_match"] = tm
+        if cfg.filters.only_current_role and tm == "past" and lead["_passed"]:
+            lead["_passed"] = False
+            lead["_manual"] = True
+            lead["icp_status"] = "manual_review"
+            lead["icp_check"] = "MANUAL_REVIEW: title matched a PAST role, not current — needs confirmation"
 
     def _route(self, leads: list[dict]) -> dict[str, list[dict]]:
         buckets: dict[str, list[dict]] = {t: [] for t in [
