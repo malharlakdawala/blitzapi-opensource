@@ -223,9 +223,9 @@ export default function App() {
           <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
 
           <h3>🎯 Campaign &amp; enrichment <span className="req">required</span></h3>
-          <label>Force-fit industries <span className="req">*</span></label>
-          <MultiSelect options={enums?.industries || []} value={forcefit} onChange={setForcefit} placeholder="Target industries to classify each lead into…" />
-          <label>Social proof per industry <span className="hint">Industry = proof, one per line</span></label>
+          <label>Force-fit industries <span className="req">*</span> <span className="hint">your own labels — type &amp; Enter (SaaS, Fintech, Agencies…)</span></label>
+          <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
+          <label>Social proof per industry <span className="hint">use the SAME labels: Label = proof, one per line</span></label>
           <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />
           <label>Social proof fallback <span className="req">*</span></label>
           <input placeholder="used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
