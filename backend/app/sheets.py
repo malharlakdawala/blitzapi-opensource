@@ -120,30 +120,39 @@ def lead_to_row(lead: dict) -> dict:
 class LocalXlsxOutput:
     """Local fallback — ONE .xlsx workbook with a worksheet per tab (mirrors the Sheets output).
 
-    Used when the Google service account isn't configured. Same call interface as the Sheets
-    writer so the pipeline is identical either way."""
+    Used when the Google service account isn't configured. `write_tab` APPENDS (creating the tab
+    with its header on first use) so the pull engine can deliver progressively, chunk by chunk;
+    an existing workbook is reopened on init so an interrupted run resumes into the same file."""
 
     def __init__(self, run_id: str, base: Optional[Path] = None):
-        from openpyxl import Workbook
+        from openpyxl import Workbook, load_workbook
         self.dir = (base or Path("data/runs")) / run_id
         self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / f"ICP_{run_id}.xlsx"
-        self.wb = Workbook()
-        self.wb.remove(self.wb.active)   # drop the default empty sheet
+        if self.path.exists():                 # resume — reopen and append into the same book
+            self.wb = load_workbook(self.path)
+        else:
+            self.wb = Workbook()
+            self.wb.remove(self.wb.active)      # drop the default empty sheet
 
     def _sheet(self, name: str, header: list[str]):
-        ws = self.wb.create_sheet(title=name[:31])
+        title = name[:31]
+        if title in self.wb.sheetnames:
+            return self.wb[title]
+        ws = self.wb.create_sheet(title=title)
         ws.append(header)
         ws.freeze_panes = "A2"
         return ws
 
     def write_tab(self, tab: str, rows: list[dict]) -> None:
-        ws = self._sheet(tab, CANONICAL_HEADER)
+        ws = self._sheet(tab, CANONICAL_HEADER)   # created-with-header once, appended thereafter
         for r in rows:
             ws.append([r.get(h, "") for h in CANONICAL_HEADER])
         self.wb.save(self.path)
 
     def write_run_status(self, summary: dict) -> None:
+        if "Run_Status" in self.wb.sheetnames:    # rewrite (not append) so counts reflect the final state
+            self.wb.remove(self.wb["Run_Status"])
         ws = self._sheet("Run_Status", ["Key", "Value"])
         for k, v in summary.items():
             ws.append([k, json.dumps(v) if isinstance(v, (dict, list)) else str(v)])
@@ -191,6 +200,8 @@ class GoogleSheetsOutput:
 
     def write_run_status(self, summary: dict) -> None:
         ws = self._tab("Run_Status", ["Key", "Value"])
+        ws.clear()                                     # rewrite so a resumed run doesn't stack blocks
+        ws.update([["Key", "Value"]], "A1")
         ws.append_rows([[k, json.dumps(v) if isinstance(v, (dict, list)) else str(v)]
                         for k, v in summary.items()], value_input_option="RAW")
 

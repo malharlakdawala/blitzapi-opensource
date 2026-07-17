@@ -52,6 +52,39 @@ def _classify_user(title: str, company: str, target_titles: list[str]) -> str:
     )
 
 
+# Company description: first non-empty of these fields, else specialties, else "industry · size"
+# (ported from n8n Build Company Map so the Company Description column is never blank).
+_DESC_FIELDS = ("about", "description", "tagline", "summary", "short_description", "long_description")
+_HEADCOUNT_FIELDS = ("employees_on_linkedin", "employee_count", "estimated_num_employees",
+                     "num_employees", "headcount", "linkedin_employee_count", "employees_count")
+
+
+def _compose_description(ce: dict) -> str:
+    for k in _DESC_FIELDS:
+        v = ce.get(k)
+        if v and str(v).strip():
+            return str(v).strip()[:600]
+    sp = ce.get("specialties") or ce.get("keywords")
+    if isinstance(sp, list) and sp:
+        return ("Specialties: " + ", ".join(str(x) for x in sp[:8]))[:600]
+    ind, size = ce.get("industry"), ce.get("size") or ce.get("employees_on_linkedin")
+    parts = [x for x in [ind, (f"{size} employees" if size else None)] if x]
+    return " · ".join(str(p) for p in parts)
+
+
+def _resolve_headcount(ce: dict) -> Optional[int]:
+    """First positive headcount across the fields Blitz has used for company size."""
+    for k in _HEADCOUNT_FIELDS:
+        v = ce.get(k)
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, (int, float)) and v > 0:
+            return int(v)
+        if isinstance(v, str) and v.strip().isdigit() and int(v.strip()) > 0:
+            return int(v.strip())
+    return None
+
+
 def _flatten(r: dict) -> dict:
     exps = r.get("experiences") or [{}]
     e0 = exps[0] or {}
@@ -112,27 +145,106 @@ class JobManager:
             except Exception:  # noqa: BLE001 — DB persistence must never break a run
                 pass
 
+    # ---- resume state (cursor / shard / cumulative counts) persisted per job ----
+    def _state_path(self, job_id: str) -> Path:
+        return JOBS_DIR / job_id / "state.json"
+
+    def _load_state(self, job_id: str) -> Optional[dict]:
+        p = self._state_path(job_id)
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                return None
+        return None
+
+    def _save_state(self, job_id: str, state: dict) -> None:
+        self._state_path(job_id).write_text(json.dumps(state), encoding="utf-8")
+
     async def run(self, job_id: str) -> None:
         meta = _REGISTRY[job_id]
         cfg = RunConfig(**meta["config"])
         async with _HEAVY_LOCK:
             try:
                 meta["status"] = "running"
-                self._save(job_id)
                 blk = BlocklistFilter(cfg.client_blocklists)   # domain-level, from selected client tab(s)
                 used = load_used(cfg.client) if cfg.client else {}
                 meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
                                              "blocklist_domains": blk.size})
-                raw = await self._collect(job_id, cfg, blk)
-                leads = await self._process(job_id, cfg, raw, used)
-                buckets = self._route(leads)
-                if cfg.enrich_colleagues:
-                    await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
-                self._write(job_id, cfg, buckets, leads)
-                if cfg.client:
-                    delivered = buckets["ICP_Passed_With_Email"]
-                    record_used(cfg.client, delivered, cfg.campaign_name,
-                                datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+
+                urls = cfg.filters.company.linkedin_urls
+                shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
+                meta["shards"] = len(shards)
+                raw_cap = cfg.goal * max(1, cfg.oversample)
+
+                # resume if a prior (unfinished) run left checkpoint state for this job
+                prior = self._load_state(job_id)
+                if prior and not prior.get("done"):
+                    state = prior
+                    meta["resumed"] = True
+                else:
+                    state = {"shard_idx": 0, "cursor": None, "pages": 0, "collected": 0,
+                             "processed": 0, "delivered": 0, "exhausted": False,
+                             "counts": {}, "seen": [], "chunk": 0, "done": False}
+                seen: set[str] = set(state["seen"])
+
+                # ONE append-capable output object, reused across every chunk (progressive delivery)
+                out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}")
+                meta["location"] = out.location
+                self._save(job_id)
+
+                CHUNK = min(150, raw_cap)                        # ~n8n chunk size; small goals shrink it
+                while True:
+                    if state["delivered"] >= cfg.goal:            # delivered what was asked
+                        break
+                    if state["exhausted"]:                        # Blitz cursor + shards drained
+                        break
+                    if state["collected"] >= raw_cap or state["pages"] >= 800:
+                        break
+                    chunk = await self._collect_chunk(job_id, cfg, blk, shards, state, seen, CHUNK, raw_cap)
+                    if chunk:
+                        leads = await self._process(job_id, cfg, chunk, used)
+                        buckets = self._route(leads)
+                        if cfg.enrich_colleagues:
+                            await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
+                        for tab, rows in buckets.items():
+                            if rows:
+                                out.write_tab(tab, [lead_to_row(l) for l in rows])
+                                state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
+                        if leads:
+                            out.write_tab("Raw_Leads", [lead_to_row(l) for l in leads])
+                            state["counts"]["Raw_Leads"] = state["counts"].get("Raw_Leads", 0) + len(leads)
+                        state["delivered"] = state["counts"].get("ICP_Passed_With_Email", 0)
+                        state["chunk"] += 1
+                        if cfg.client and buckets["ICP_Passed_With_Email"]:
+                            record_used(cfg.client, buckets["ICP_Passed_With_Email"], cfg.campaign_name,
+                                        datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+                        # checkpoint AFTER the chunk is written -> a crash resumes without re-buying it
+                        state["seen"] = list(seen)
+                        self._save_state(job_id, state)
+                        meta["counts"] = state["counts"]
+                        meta["collected"] = state["collected"]
+                        meta["delivered"] = state["delivered"]
+                        self._save(job_id)
+
+                # seed any standard tab that never received rows (so every tab exists with a header)
+                for tab in ("ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
+                            "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
+                    if tab not in state["counts"]:
+                        out.write_tab(tab, [])
+                counts = state["counts"]
+                summary = {
+                    "run_id": job_id, "goal": cfg.goal, "collected": state["collected"],
+                    "chunks": state["chunk"], "counts": counts,
+                    "sendable": counts.get("ICP_Passed_With_Email", 0),
+                    "icp_passed_total": counts.get("ICP_Passed_With_Email", 0)
+                    + counts.get("ICP_Passed_Without_Email", 0) + counts.get("Recovery_Not_Sendable", 0),
+                }
+                out.write_run_status(summary)
+                state["done"] = True
+                self._save_state(job_id, state)
+                meta["counts"] = counts
+                meta["summary"] = summary
                 meta["status"] = "done"
                 meta["phase"] = "done"
             except Exception as e:  # noqa: BLE001 — surface loudly, never silent-empty
@@ -141,49 +253,55 @@ class JobManager:
             finally:
                 self._save(job_id)
 
-    async def _collect(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter) -> list[dict]:
+    async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter,
+                             shards: list, state: dict, seen: set, chunk_target: int,
+                             raw_cap: int) -> list[dict]:
+        """Fetch up to `chunk_target` NEW leads from the current cursor/shard, streaming raw rows to
+        disk and advancing `state` (cursor, shard_idx, pages, collected, exhausted). Returns the slim
+        flattened leads for this chunk (may be short if a shard drains)."""
         meta = _REGISTRY[job_id]
         meta["phase"] = "collect"
-        target = cfg.goal * max(1, cfg.oversample)
         raw_path = JOBS_DIR / job_id / "raw.jsonl"
-        collected: list[dict] = []
-        seen: set[str] = set()
-        # Blitz caps company.linkedin_url at 50 per search — shard >50 companies into separate
-        # cursor-paginated searches and accumulate. None = "no company-URL sharding" (normal search).
-        urls = cfg.filters.company.linkedin_urls
-        shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
-        meta["shards"] = len(shards)
-        with open(raw_path, "w", encoding="utf-8") as fh:
+        new: list[dict] = []
+        inner_pages = 0
+        with open(raw_path, "a", encoding="utf-8") as fh:
             async with BlitzClient() as blitz:
-                pages = 0
-                for shard in shards:
-                    if len(collected) >= target:
+                while len(new) < chunk_target and inner_pages < 12:
+                    if state["shard_idx"] >= len(shards):
+                        state["exhausted"] = True
                         break
-                    cursor = None
-                    while len(collected) < target and pages < 800:
-                        page_size = max(1, min(50, target - len(collected)))
-                        resp = await blitz.search_people(cfg.filters, max_results=page_size,
-                                                         cursor=cursor, company_url_shard=shard)
-                        rows = resp.get("results") or []
-                        for r in rows:
-                            key = (r.get("linkedin_url") or "").lower()
-                            if key and key in seen:
-                                continue
-                            exp0 = (r.get("experiences") or [{}])[0] or {}
-                            if blk.blocks_domain(exp0.get("company_domain") or ""):
-                                meta["filtered"]["blocked_domain"] += 1
-                                continue
-                            if key:
-                                seen.add(key)
-                            fh.write(json.dumps(r) + "\n")          # raw streamed to disk for resume
-                            collected.append(_flatten(r))            # keep only the slim record in memory
-                        pages += 1
-                        meta["collected"] = len(collected)
-                        self._save(job_id)
-                        cursor = resp.get("cursor")
-                        if not cursor or not rows:
+                    if state["collected"] >= raw_cap:
+                        break
+                    shard = shards[state["shard_idx"]]
+                    page_size = max(1, min(50, chunk_target - len(new)))
+                    resp = await blitz.search_people(cfg.filters, max_results=page_size,
+                                                     cursor=state["cursor"], company_url_shard=shard)
+                    rows = resp.get("results") or []
+                    for r in rows:
+                        key = (r.get("linkedin_url") or "").lower()
+                        if key and key in seen:
+                            continue
+                        exp0 = (r.get("experiences") or [{}])[0] or {}
+                        if blk.blocks_domain(exp0.get("company_domain") or ""):
+                            meta["filtered"]["blocked_domain"] += 1
+                            continue
+                        if key:
+                            seen.add(key)
+                        fh.write(json.dumps(r) + "\n")            # raw streamed to disk for resume
+                        new.append(_flatten(r))
+                        state["collected"] += 1
+                    state["pages"] += 1
+                    inner_pages += 1
+                    state["cursor"] = resp.get("cursor")
+                    if not state["cursor"] or not rows:           # this shard drained -> advance
+                        state["shard_idx"] += 1
+                        state["cursor"] = None
+                        if state["shard_idx"] >= len(shards):
+                            state["exhausted"] = True
                             break
-        return collected
+        meta["collected"] = state["collected"]
+        self._save(job_id)
+        return new
 
     async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
                        used: dict) -> list[dict]:
@@ -298,12 +416,12 @@ class JobManager:
                         hq = ce.get("hq") or {}
                         specialties = ce.get("specialties")
                         data = {"industry": ce.get("industry"),
-                                "employees": ce.get("employees_on_linkedin"),
+                                "employees": _resolve_headcount(ce),
                                 "website": ce.get("website") or ce.get("domain"),
                                 "company_clean": ce.get("name"),
                                 "hq_city": hq.get("city"),
                                 "hq_country": hq.get("country_code") or hq.get("country"),
-                                "description": (ce.get("description") or ce.get("about") or ce.get("tagline") or "")[:600],
+                                "description": _compose_description(ce),
                                 "company_keywords": ", ".join(specialties) if isinstance(specialties, list)
                                 else (ce.get("keywords") or "")}
                         company_cache[cu] = data
@@ -560,26 +678,5 @@ class JobManager:
                         lead[f"colleague_{i}"] = c
         finally:
             await mv.aclose()
-
-    def _write(self, job_id: str, cfg: RunConfig, buckets: dict, all_leads: list[dict]) -> None:
-        meta = _REGISTRY[job_id]
-        meta["phase"] = "write"
-        out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}")
-        for tab, leads in buckets.items():
-            out.write_tab(tab, [lead_to_row(l) for l in leads])
-        out.write_tab("Raw_Leads", [lead_to_row(l) for l in all_leads])
-        counts = {t: len(v) for t, v in buckets.items()}
-        counts["Raw_Leads"] = len(all_leads)
-        summary = {
-            "run_id": job_id, "goal": cfg.goal, "collected": len(all_leads),
-            "counts": counts, "sendable": counts["ICP_Passed_With_Email"],
-            "icp_passed_total": counts["ICP_Passed_With_Email"] + counts["ICP_Passed_Without_Email"]
-            + counts["Recovery_Not_Sendable"],
-        }
-        out.write_run_status(summary)
-        meta["counts"] = counts
-        meta["location"] = out.location
-        meta["summary"] = summary
-
 
 manager = JobManager()
