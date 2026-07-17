@@ -489,10 +489,16 @@ class JobManager:
 
     async def _recover_emails(self, mv, leads: list[dict]) -> None:
         """For passed leads with no Blitz email: try standard first.last@domain patterns,
-        MV-verify each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion."""
-        for lead in leads:
-            if lead.get("email") or not lead.get("_passed"):
-                continue
+        MV-verify each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion.
+
+        Leads run CONCURRENTLY (candidates within a lead stay sequential so we stop at the first
+        'ok'); MillionVerifier's own semaphore bounds real concurrency. This is the difference
+        between hundreds of serial verifies and a pipelined pass."""
+        targets = [l for l in leads if not l.get("email") and l.get("_passed")]
+        if not targets:
+            return
+
+        async def one(lead):
             dom = lead.get("company_domain") or ""
             for cand in pattern_candidates(lead.get("first_name", ""), lead.get("last_name", ""), dom):
                 res = await mv.verify(cand)
@@ -506,7 +512,8 @@ class JobManager:
                     lead["verification_status"] = res["result"]
                     lead["verification_quality"] = res["quality"]
                     lead["sendable"] = True
-                    break
+                    return
+        await asyncio.gather(*(one(l) for l in targets))
 
     async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:
         """One LLM call per ~15 UNIQUE near-miss titles (not per lead) — the scale fix.
@@ -728,18 +735,23 @@ class JobManager:
         return buckets
 
     async def _colleagues(self, cfg: RunConfig, passed: list[dict]) -> None:
+        """Colleague enrichment for the chunk's sendable leads, run CONCURRENTLY (bounded by the
+        Blitz + MV rate limiters) instead of one lead at a time."""
+        if not passed:
+            return
         mv = MillionVerifier()
         seen: set[str] = set()
         try:
             async with BlitzClient() as blitz:
-                for lead in passed:
+                async def one(lead):
                     cu = lead.get("company_linkedin_url")
                     if not cu:
-                        continue
+                        return
                     picks = await find_colleagues_for_lead(blitz, lead, cu, n=3, seen=seen)
                     picks = await enrich_and_verify(blitz, mv, picks, website=lead.get("website", ""))
                     for i, c in enumerate(picks[:4], start=1):
                         lead[f"colleague_{i}"] = c
+                await asyncio.gather(*(one(l) for l in passed))
         finally:
             await mv.aclose()
 
