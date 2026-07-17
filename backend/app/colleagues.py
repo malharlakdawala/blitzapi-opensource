@@ -94,9 +94,11 @@ async def find_colleagues_for_lead(
     """Search same-company people by company LinkedIn URL, pick top N (no email yet)."""
     if not company_linkedin_url:
         return []
+    # same company (by LinkedIn URL) AND same region as the primary, so colleagues aren't global
+    country = (primary_view.get("country") or "").strip()
     f = SearchFilter(
         company=CompanyFilter(linkedin_urls=[company_linkedin_url]),
-        person=PersonFilter(),  # NO restrictive level filter — pick client-side
+        person=PersonFilter(countries=[country] if country else []),  # no level filter — pick client-side
     )
     resp = await blitz.search_people(f, max_results=25)
     candidates = [_view(r) for r in (resp.get("results") or [])]

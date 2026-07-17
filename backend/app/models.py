@@ -114,6 +114,7 @@ class RunConfig(BaseModel):
     reveal_emails: bool = True                                   # gate Blitz email enrich (credits)
     enrich_company: bool = True
     enrich_colleagues: bool = True
+    recover_emails: bool = True                                 # synthesize+verify first.last@domain for no-email passers
     client_blocklists: list[str] = Field(default_factory=list)   # DNC lists to apply
     sheet_id: str = ""                                           # existing sheet to write into (blank -> create)
     # optional NL brief (parsed -> filters as a pre-step); blank when structured filters are supplied

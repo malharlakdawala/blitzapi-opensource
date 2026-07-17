@@ -22,7 +22,8 @@ from .blitz import BlitzClient
 from .blocklist import BlocklistFilter
 from .clients import load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
-from .enrich import derive_website, domain_match, is_free_mail, name_match, sendable, should_verify
+from .enrich import (derive_website, domain_match, is_free_mail, name_match, pattern_candidates,
+                     sendable, should_verify)
 from .icp import IcpStatus, deterministic_title_match, normalize_title, score
 from .llm import LLMClient, LLMUnavailable
 from .millionverifier import MillionVerifier
@@ -222,6 +223,13 @@ class JobManager:
                     if done % 25 == 0:
                         self._save(job_id)
                 await asyncio.gather(*(enrich(l) for l in deliverable))
+
+                # 3b) email recovery — synthesize first.last@domain for passers Blitz gave no email,
+                #     MV-verify, promote only confirmed-deliverable (no catch-all promotion)
+                if cfg.recover_emails:
+                    meta["phase"] = "recover"
+                    self._save(job_id)
+                    await self._recover_emails(mv, deliverable)
         finally:
             await mv.aclose()
 
@@ -308,6 +316,27 @@ class JobManager:
             lead["verification_status"] = res["result"]
             lead["verification_quality"] = res["quality"]
             lead["sendable"] = sendable(res["result"], lead["domain_match"])
+
+    async def _recover_emails(self, mv, leads: list[dict]) -> None:
+        """For passed leads with no Blitz email: try standard first.last@domain patterns,
+        MV-verify each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion."""
+        for lead in leads:
+            if lead.get("email") or not lead.get("_passed"):
+                continue
+            dom = lead.get("company_domain") or ""
+            for cand in pattern_candidates(lead.get("first_name", ""), lead.get("last_name", ""), dom):
+                res = await mv.verify(cand)
+                if res["result"] == "ok":
+                    lead["email"] = cand
+                    lead["email_source"] = "synthesized_pattern"
+                    lead["blitz_email_status"] = "synthesized"
+                    lead["domain_match"] = "yes"          # same corporate domain by construction
+                    lead["name_match"] = name_match(cand, lead.get("first_name", ""), lead.get("last_name", ""))
+                    lead["verification_provider"] = "MillionVerifier"
+                    lead["verification_status"] = res["result"]
+                    lead["verification_quality"] = res["quality"]
+                    lead["sendable"] = True
+                    break
 
     async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:
         """One LLM call per ~15 UNIQUE near-miss titles (not per lead) — the scale fix.

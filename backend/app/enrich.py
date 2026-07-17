@@ -117,6 +117,30 @@ def sendable(mv_result: str, dmatch: str) -> bool:
     return (mv_result or "").lower() == "ok" and dmatch == "yes"
 
 
+def pattern_candidates(first_name: str, last_name: str, domain: str) -> list[str]:
+    """Standard email-format guesses for a lead on a known corporate domain (ported from the n8n
+    email-recovery waterfall): first.last, first, flast, f.last, firstlast, last.first @ domain.
+    Skips free-mail / invalid domains. Order = confidence (best first)."""
+    dom = normalize_domain(domain)
+    if not dom or "." not in dom or dom in FREE_MAIL:
+        return []
+    f = re.sub(r"[^a-z0-9]", "", _ascii(first_name))
+    l = re.sub(r"[^a-z0-9]", "", _ascii(last_name))
+    if not f:
+        return []
+    if l:
+        locals_ = [f"{f}.{l}", f, f"{f[0]}{l}", f"{f[0]}.{l}", f"{f}{l}", f"{l}.{f}"]
+    else:
+        locals_ = [f]
+    seen, out = set(), []
+    for lp in locals_:
+        e = f"{lp}@{dom}"
+        if e not in seen:
+            seen.add(e)
+            out.append(e)
+    return out
+
+
 def derive_website(company_website: str = "", email: str = "", company_name: str = "") -> str:
     """3-tier: real company website -> non-free email domain -> synthesized slug.com."""
     if company_website:

@@ -1,6 +1,13 @@
 """Email audit: free-mail exclusion, domain/name match, Sendable gate."""
 from app.enrich import (domain_match, name_match, is_free_mail, sendable, should_verify,
-                        root_label, derive_website)
+                        root_label, derive_website, pattern_candidates)
+
+
+def test_pattern_candidates():
+    c = pattern_candidates("Jane", "Doe", "acme.com")
+    assert "jane.doe@acme.com" in c and "jdoe@acme.com" in c and "janedoe@acme.com" in c
+    assert pattern_candidates("Jane", "Doe", "gmail.com") == []   # free-mail skipped
+    assert pattern_candidates("", "", "acme.com") == []           # no name -> nothing
 
 
 def test_free_mail_excluded():
