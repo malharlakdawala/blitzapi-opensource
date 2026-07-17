@@ -1,0 +1,27 @@
+# ICP Prospector backend — deploy on the Hostinger VPS.
+#   docker compose up -d --build
+#
+# Secrets: put them in backend/.env (git-ignored) OR inject a Doppler service token.
+#   - Simple:  keep backend/.env populated; it is read via env_file below.
+#   - Doppler: set DOPPLER_TOKEN in the shell and change the command to
+#              `doppler run -- uvicorn app.main:app --host 0.0.0.0 --port 8000`
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - icp_data:/app/data                      # run checkpoints + local-xlsx fallback survive restarts
+      # mount the Google service-account JSON if you use a file path (not inline env JSON):
+      # - ./backend/google_service_account.json:/app/google_service_account.json:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://localhost:8000/api/enums'); "]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  icp_data:

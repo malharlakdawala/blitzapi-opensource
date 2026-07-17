@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/jobs/
+data/runs/
+.env
+google_service_account.json
+tests/

@@ -22,6 +22,22 @@ from .models import CompanyFilter, PersonFilter, SearchFilter
 LEVEL_ORDER = ["C-Team", "VP", "Director", "Manager", "Staff", "Other"]
 COMMERCIAL = {"Sales & Business Development", "Advertising & Marketing", "Operations"}
 
+# "Company" pages that thousands of unrelated people share — colleague search pinned to these returns
+# noise (random founders at other stealth startups), so we skip colleague enrichment for them.
+_PLACEHOLDER_NAMES = {
+    "stealth", "stealth startup", "stealth mode", "stealth mode startup", "self-employed",
+    "self employed", "freelance", "freelancer", "independent", "independent consultant",
+    "unemployed", "confidential", "private", "n/a", "na", "none", "various", "retired",
+}
+
+
+def is_placeholder_company(name: str = "", linkedin_url: str = "") -> bool:
+    n = (name or "").strip().lower()
+    if n in _PLACEHOLDER_NAMES or "stealth" in n:
+        return True
+    slug = (linkedin_url or "").lower()
+    return any(s in slug for s in ("stealth", "self-employed", "freelance"))
+
 
 def _key(person: dict) -> str:
     return (person.get("linkedin_url") or person.get("email")
@@ -94,6 +110,8 @@ async def find_colleagues_for_lead(
     """Search same-company people by company LinkedIn URL, pick top N (no email yet)."""
     if not company_linkedin_url:
         return []
+    if is_placeholder_company(primary_view.get("company", ""), company_linkedin_url):
+        return []                       # generic "Stealth Startup"/"Self-Employed" page -> only noise
     # same company (by LinkedIn URL) AND same region as the primary, so colleagues aren't global
     country = (primary_view.get("country") or "").strip()
     f = SearchFilter(

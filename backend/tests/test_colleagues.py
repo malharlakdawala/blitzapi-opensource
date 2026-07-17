@@ -38,3 +38,14 @@ def test_cap_respected():
     primary = _p("Lead", "VP")
     cands = [_p(f"C{i}", "VP") for i in range(10)]
     assert len(pick_colleagues(primary, cands, n=3)) == 3
+
+
+def test_placeholder_company_detection():
+    from app.colleagues import is_placeholder_company
+    assert is_placeholder_company("Stealth Startup")
+    assert is_placeholder_company("Stealth Mode")
+    assert is_placeholder_company("Self-Employed")
+    assert is_placeholder_company("Freelance")
+    assert is_placeholder_company("", "https://www.linkedin.com/company/stealth-startup")
+    assert not is_placeholder_company("Uber")
+    assert not is_placeholder_company("Philips", "https://www.linkedin.com/company/philips")
