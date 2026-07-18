@@ -27,6 +27,7 @@ export default function App() {
   const [campaign, setCampaign] = useState("");
   const [client, setClient] = useState("");
   const [health, setHealth] = useState(null);
+  const [waking, setWaking] = useState(false);
   const [nl, setNl] = useState("");
   const [tam, setTam] = useState(null);
   const [busy, setBusy] = useState("");
@@ -57,10 +58,28 @@ export default function App() {
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => setErr("Backend not reachable at " + (import.meta.env.VITE_API_BASE || "http://localhost:8000")));
-    api.enums().then(setEnums).catch(() => {});
+    let cancelled = false;
+    (async () => {
+      // The backend (Render free tier) sleeps when idle and can take ~50s to wake — retry the
+      // health check with backoff and show a "waking up" banner instead of a scary error.
+      for (let i = 0; i < 10 && !cancelled; i++) {
+        try {
+          const h = await api.health();
+          if (cancelled) return;
+          setHealth(h); setWaking(false); setErr("");
+          api.enums().then(setEnums).catch(() => {});
+          return;
+        } catch (e) {
+          if (cancelled) return;
+          setWaking(true);
+          await new Promise((r) => setTimeout(r, 6000));
+        }
+      }
+      if (!cancelled) { setWaking(false); setErr("Backend not reachable at " + (import.meta.env.VITE_API_BASE || "http://localhost:8000") + " — it may still be starting; refresh in a minute."); }
+    })();
     api.blocklists().then(setBlk).catch(() => {});
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   const countryOpts = (enums?.countries || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }));
@@ -333,6 +352,7 @@ export default function App() {
             <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
           </div>
 
+          {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Waking up the backend (free tier sleeps when idle) — this can take up to a minute…</div>}
           {err && <div className="err">{err}</div>}
 
           {tam && (

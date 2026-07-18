@@ -2,7 +2,10 @@ const BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
 const KEY = import.meta.env.VITE_API_KEY || "";
 
 async function req(path, method = "GET", body) {
-  const headers = { "Content-Type": "application/json" };
+  // Only send Content-Type when there's a body — a GET with Content-Type:application/json is a
+  // "non-simple" request that forces a CORS preflight (OPTIONS) on every call.
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   if (KEY) headers["X-API-Key"] = KEY;
   const res = await fetch(`${BASE}${path}`, {
     method,
