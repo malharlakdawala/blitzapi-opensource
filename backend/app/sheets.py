@@ -63,9 +63,8 @@ TABS = [
 
 
 def _formal_de(lead: dict) -> str:
-    """German formal address (Herr/Frau + last name) for DE-based leads."""
-    if (lead.get("country") or "").upper() != "DE":
-        return ""
+    """German formal address (Herr/Frau + last name) by gender — filled for every lead (matches the
+    old n8n `salutation_last_name_de`), bare last name when gender is unknown."""
     ln = lead.get("last_name") or ""
     if not ln:
         return ""
