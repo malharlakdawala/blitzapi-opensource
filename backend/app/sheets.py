@@ -194,9 +194,23 @@ class GoogleSheetsOutput:
         self.gc = gspread.authorize(creds)
         if spreadsheet_id:
             self.sh = self.gc.open_by_key(spreadsheet_id)
+            self._reset_run_tabs()      # one shared sheet, reused — wipe the previous run so it's clean
         else:
-            self.sh = self.gc.create(title or f"ICP Run {run_id}")
+            # A service account has NO Drive storage, so gc.create() fails with a quota error. Require a
+            # user-owned sheet shared with the SA instead (set GOOGLE_SHEET_ID).
+            raise RuntimeError(
+                "GOOGLE_SHEET_ID is not set. A Google service account can't create sheets — create a "
+                "sheet in your own Drive, share it (Editor) with the service-account email, and set "
+                "GOOGLE_SHEET_ID to that sheet's id.")
         self.url = self.sh.url
+
+    def _reset_run_tabs(self) -> None:
+        """Clear the standard run tabs so a reused sheet shows only the latest run's results."""
+        for name in TABS:
+            try:
+                self.sh.worksheet(name).clear()
+            except Exception:  # noqa: BLE001 — tab may not exist yet
+                pass
 
     def _tab(self, name: str, header: list[str]):
         try:
@@ -258,7 +272,7 @@ def _google_creds_info() -> Optional[dict]:
 
 
 def make_output(run_id: str, spreadsheet_id: str = "", title: str = ""):
-    """Google Sheets if a real service-account credential is configured, else CSV fallback."""
+    """Google Sheets if a real service-account credential is configured, else local .xlsx fallback."""
     if _google_creds_info() is not None:
-        return GoogleSheetsOutput(run_id, spreadsheet_id, title)
+        return GoogleSheetsOutput(run_id, spreadsheet_id or get_settings().google_sheet_id, title)
     return LocalXlsxOutput(run_id)
