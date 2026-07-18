@@ -159,7 +159,7 @@ export default function App() {
         const m = await api.jobStatus(job_id);
         setJob(m);
         if (m.status === "done" || m.status === "error") clearInterval(poll);
-      } catch { clearInterval(poll); }
+      } catch { /* transient (e.g. cold start) — keep polling */ }
     }, 3000);
   });
 
@@ -371,13 +371,32 @@ export default function App() {
           {job && (
             <div className="card">
               <div className="jobhdr">Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</div>
-              <div className="jobstats">collected {job.collected ?? 0} · processed {job.processed ?? 0}</div>
+              <div className="jobstats">
+                fetched {job.collected ?? 0} · delivered {job.delivered ?? 0}{job.goal ? ` / ${job.goal}` : ""}
+                {job.summary?.["Chunks done"] != null && ` · chunk ${job.summary["Chunks done"]}`}
+              </div>
+              {job.status === "running" && job.goal > 0 && (
+                <div className="pbar"><div className="pfill" style={{ width: Math.min(100, Math.round(((job.delivered || 0) / job.goal) * 100)) + "%" }} /></div>
+              )}
               {job.error && <div className="err">{job.error}</div>}
+              {job.summary && (
+                <div className="funnel">
+                  {[["Fetched", "Fetched (raw leads)"], ["ICP passed", "ICP passed (total)"], ["Sendable ✉", "Sendable (verified email)"],
+                    ["No/unverified email", "Passed - no/unverified email"], ["Manual review", "Manual review"], ["Failed ICP", "Failed ICP"],
+                    ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
+                    ["Dropped: filters", "Dropped - post-fetch filter"], ["Dropped: cap", "Dropped - per-company cap"]]
+                    .map(([label, key]) => (
+                      <div className="fitem" key={key}><span className="fnum">{job.summary[key] ?? 0}</span><span className="flabel">{label}</span></div>
+                    ))}
+                </div>
+              )}
               {job.counts && Object.keys(job.counts).length > 0 && (
                 <table><thead><tr><th>Tab</th><th>Leads</th></tr></thead>
                   <tbody>{Object.entries(job.counts).map(([t, n]) => <tr key={t}><td>{t}</td><td>{n}</td></tr>)}</tbody></table>
               )}
-              {job.location && <div className="loc">Output: <code>{job.location}</code></div>}
+              {job.location && <div className="loc">Output: {String(job.location).startsWith("http")
+                ? <a href={job.location} target="_blank" rel="noreferrer">Open Google Sheet ↗</a>
+                : <code>{job.location}</code>}</div>}
             </div>
           )}
 

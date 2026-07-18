@@ -83,5 +83,12 @@ th { color: var(--grey); font-size: 11px; text-transform: uppercase; }
 .sugrow { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #333; margin: 3px 0; }
 .sugrow input { width: auto; }
 .sugrow b { color: var(--navy); }
+.pbar { height: 8px; background: var(--light); border-radius: 6px; overflow: hidden; margin: 8px 0; }
+.pfill { height: 100%; background: var(--green); border-radius: 6px; transition: width .4s ease; }
+.funnel { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 10px 0; }
+.fitem { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.fnum { display: block; font-size: 20px; font-weight: 700; color: var(--navy); }
+.flabel { font-size: 11px; color: var(--grey); }
 .loc { margin-top: 10px; font-size: 12px; color: var(--grey); word-break: break-all; }
+.loc a { color: var(--accent); font-weight: 600; }
 code { background: var(--light); padding: 1px 6px; border-radius: 4px; }

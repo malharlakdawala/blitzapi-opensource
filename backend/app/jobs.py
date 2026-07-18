@@ -254,6 +254,8 @@ class JobManager:
                         meta["counts"] = state["counts"]
                         meta["collected"] = state["collected"]
                         meta["delivered"] = state["delivered"]
+                        meta["summary"] = self._run_summary(job_id, cfg, state, "IN PROGRESS")
+                        out.write_run_status(meta["summary"])       # live funnel in the sheet
                         self._save(job_id)
 
                 # seed any standard tab that never received rows (so every tab exists with a header)
@@ -261,18 +263,11 @@ class JobManager:
                             "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
                     if tab not in state["counts"]:
                         out.write_tab(tab, [])
-                counts = state["counts"]
-                summary = {
-                    "run_id": job_id, "goal": cfg.goal, "collected": state["collected"],
-                    "chunks": state["chunk"], "counts": counts,
-                    "sendable": counts.get("ICP_Passed_With_Email", 0),
-                    "icp_passed_total": counts.get("ICP_Passed_With_Email", 0)
-                    + counts.get("ICP_Passed_Without_Email", 0) + counts.get("Recovery_Not_Sendable", 0),
-                }
+                summary = self._run_summary(job_id, cfg, state, "COMPLETE")
                 out.write_run_status(summary)
                 state["done"] = True
                 self._save_state(job_id, state)
-                meta["counts"] = counts
+                meta["counts"] = state["counts"]
                 meta["summary"] = summary
                 meta["status"] = "done"
                 meta["phase"] = "done"
@@ -725,6 +720,32 @@ class JobManager:
             else:
                 state["capped"] = state.get("capped", 0) + 1     # dropped: over the per-company cap
         return others + kept
+
+    def _run_summary(self, job_id: str, cfg: RunConfig, state: dict, status: str) -> dict:
+        """A human funnel of the run — written to the Run_Status tab (live + final) and the UI."""
+        meta = _REGISTRY[job_id]
+        f = meta.get("filtered", {})
+        c = state.get("counts", {})
+        passed_total = (c.get("ICP_Passed_With_Email", 0) + c.get("ICP_Passed_Without_Email", 0)
+                        + c.get("Recovery_Not_Sendable", 0))
+        return {
+            "Run Status": status,
+            "Phase": meta.get("phase", ""),
+            "Goal": cfg.goal,
+            "Chunks done": state.get("chunk", 0),
+            "Fetched (raw leads)": state.get("collected", 0),
+            "ICP passed (total)": passed_total,
+            "Sendable (verified email)": c.get("ICP_Passed_With_Email", 0),
+            "Passed - no/unverified email": c.get("ICP_Passed_Without_Email", 0) + c.get("Recovery_Not_Sendable", 0),
+            "Manual review": c.get("Manual_Review", 0),
+            "Failed ICP": c.get("ICP_Failed_With_Email", 0) + c.get("ICP_Failed_Without_Email", 0),
+            "Dropped - blocklist": f.get("blocked_domain", 0),
+            "Dropped - already used": f.get("skipped_used", 0),
+            "Dropped - post-fetch filter": f.get("post_fetch_dropped", 0),
+            "Dropped - per-company cap": state.get("capped", 0),
+            "Tab counts": c,
+            "run_id": job_id,
+        }
 
     def _route(self, leads: list[dict]) -> dict[str, list[dict]]:
         buckets: dict[str, list[dict]] = {t: [] for t in [

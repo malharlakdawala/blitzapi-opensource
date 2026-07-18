@@ -90,7 +90,7 @@ class IcpResult:
     def finalize(self) -> "IcpResult":
         joined = " | ".join(self.reasons)
         if self.status is IcpStatus.PASSED:
-            self.check_cell = "PASSED"
+            self.check_cell = f"PASSED: {joined}" if joined else "PASSED"
         elif self.status is IcpStatus.MANUAL_REVIEW:
             self.check_cell = f"MANUAL_REVIEW: {joined}" if joined else "MANUAL_REVIEW"
         else:
@@ -192,7 +192,13 @@ def score(
 
     # ---- deterministic pass/fail ----
     if title_ok and loc_ok:
-        return IcpResult(IcpStatus.PASSED, True, [], title_source).finalize()
+        bits = []
+        if target_titles:
+            bits.append(f"title '{lead_title}' matches target titles")
+        if target_countries:
+            bits.append(f"located in {(lead_country or '').upper()}")
+        reason = "; ".join(bits) if bits else "matches ICP (no title/geo constraints)"
+        return IcpResult(IcpStatus.PASSED, True, [reason], title_source).finalize()
 
     if not title_ok:
         reasons.append(_title_reason(lead_title, target_titles, llm_fail_reason))

@@ -25,7 +25,7 @@ def test_exact_title_and_country_passes():
     r = score(lead_title="Chief Executive Officer", lead_country="NL",
               filters=_f(["Chief Executive Officer"], ["NL", "BE"]))
     assert r.status is IcpStatus.PASSED and r.passed is True
-    assert r.check_cell == "PASSED"
+    assert r.check_cell.startswith("PASSED")   # now carries a reason: "PASSED: title ... matches; ..."
 
 
 def test_llm_can_rescue_non_exact_title():
