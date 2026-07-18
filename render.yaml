@@ -20,6 +20,11 @@ services:
         value: qwen3.5:cloud
       - key: ALLOWED_ORIGINS
         value: https://salesboutiqueicp.arpit-945.workers.dev,http://localhost:5173
+      # Google Sheets output (id is not secret; the SA JSON is a dashboard Secret File at this path)
+      - key: GOOGLE_SHEET_ID
+        value: 1ScpRlCwJrcxngcGJDbq4WRSlvWzf1-zahK7iXphkcPc
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        value: /etc/secrets/google_service_account.json
       # --- secrets: Render will prompt you to paste these at create time ---
       - key: BLITZ_API_KEY
         sync: false
