@@ -38,6 +38,7 @@ async def _startup() -> None:
 
 @app.get("/health")
 async def health() -> dict:
+    from .sheets import _google_creds_info
     return {
         "status": "ok",
         "version": __version__,
@@ -45,6 +46,8 @@ async def health() -> dict:
         "llm_model": settings.ollama_model if settings.llm_provider == "ollama" else settings.anthropic_model,
         "blitz_configured": bool(settings.blitz_api_key),
         "mv_configured": bool(settings.mv_api_key),
+        "google_sheets": bool(_google_creds_info()) and bool(settings.google_sheet_id),
+        "sheet_id_set": bool(settings.google_sheet_id),
     }
 
 
