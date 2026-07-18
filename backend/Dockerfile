@@ -22,4 +22,5 @@ EXPOSE 8000
 
 # Secrets come from the environment (docker-compose env_file, -e, or a Doppler service token —
 # see docs/DEPLOY.md). config.py reads them via pydantic BaseSettings.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Bind to $PORT when the platform provides one (Railway/Render/etc.); fall back to 8000 locally.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
