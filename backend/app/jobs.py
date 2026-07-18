@@ -85,6 +85,16 @@ def _resolve_headcount(ce: dict) -> Optional[int]:
     return None
 
 
+def _icp_summary(f) -> str:
+    """Short human ICP label from structured filters (for the sheet's ICP Prompt when no NL brief)."""
+    parts = []
+    if f.person.titles:
+        parts.append(", ".join(f.person.titles))
+    if f.person.countries:
+        parts.append("in " + ", ".join(f.person.countries))
+    return " ".join(parts)
+
+
 def _name_company_key(r: dict, exp0: dict) -> str:
     """Dedup key that collapses surname variants: first name + PRIMARY surname segment (before any
     space/hyphen) + company. 'Hope Kitterman' and 'Hope Kitterman-Sinac' at the same company -> same."""
@@ -654,6 +664,7 @@ class JobManager:
 
     def _finalize_score(self, cfg, lead, title_cache) -> None:
         title = lead.get("title") or ""
+        lead["icp_prompt"] = cfg.nlp_icp or _icp_summary(cfg.filters)   # shown in the sheet's ICP Prompt col
         targets = cfg.filters.person.titles
         llm_match = None
         llm_reason = None
@@ -722,16 +733,14 @@ class JobManager:
         for lead in leads:
             has_email = bool(lead.get("email"))
             if lead.get("_manual"):
-                buckets["Manual_Review"].append(lead)
+                tab = "Manual_Review"
             elif lead.get("_passed"):
-                if lead.get("sendable"):
-                    buckets["ICP_Passed_With_Email"].append(lead)
-                elif has_email:
-                    buckets["Recovery_Not_Sendable"].append(lead)  # found but not verified/clean
-                else:
-                    buckets["ICP_Passed_Without_Email"].append(lead)
+                tab = ("ICP_Passed_With_Email" if lead.get("sendable")
+                       else "Recovery_Not_Sendable" if has_email else "ICP_Passed_Without_Email")
             else:
-                buckets["ICP_Failed_With_Email" if has_email else "ICP_Failed_Without_Email"].append(lead)
+                tab = "ICP_Failed_With_Email" if has_email else "ICP_Failed_Without_Email"
+            lead["_tab_route"] = tab                    # surfaced in the sheet's _tab_route column
+            buckets[tab].append(lead)
         return buckets
 
     async def _colleagues(self, cfg: RunConfig, passed: list[dict]) -> None:

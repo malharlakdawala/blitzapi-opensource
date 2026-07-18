@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import get_settings
+from .enrich import company_slug, is_free_mail, root_label
 from .models import COUNTRIES
 
 # ISO-2 -> display name, so Location reads "United Kingdom", never "GB" (Brent: Location is the
@@ -37,23 +38,30 @@ def _copy_ready_location(lead: dict) -> str:
     cc = (lead.get("country") or lead.get("hq_country") or "").strip()
     return _CODE2NAME.get(cc.upper(), cc)
 
+# Brent's MasterSheet column set (Sales_Boutique_CSV_Lead_Template.xlsx) + the extra analytical
+# columns from the n8n reference (Person City/Country, HQ, Website Traffic Tier, Force-Fit, Sendable,
+# Email Source, Company Description/Keywords, match/quality-alert + debug columns).
 CANONICAL_HEADER = [
-    "Outreach Week", "Contacted", "Status ICP Check", "ICP Check", "ICP Prompt",
-    "First Name", "First Name Lowercase", "Gender", "Last Name", "Formal Last Name (DE)",
+    "Outreach Week", "Contacted", "Enriching Status APIs", "Enriching Status ChatGPT",
+    "Enriching Status Hunter", "Status ICP Check",
+    "First Name", "First Name Lowercase", "Gender", "Last Name", "Formal Last Name",
     "Original Title", "Title", "Title Lowercase", "Title Lowercase Plural",
-    "Original CN", "Company Name", "Website", "# of Employees",
-    "Original Industry", "Industry", "Target Industry", "Force-Fit Industry",
+    "Original CN", "Company Name", "Website",
     "Person City", "Person Country", "Location", "Company HQ City", "Company HQ Country",
-    "Email", "Sendable", "Email Source", "Blitz Email Status",
-    "Person Linkedin Url", "Company Linkedin Url", "Company Description", "Company Keywords",
-    "B2B/B2C", "Physical Stores", "ESP", "Blocklist", "Phone Number", "Department",
-    "Icebreaker Temp", "Icebreaker", "Social Proof",
-    "Domain Match", "Name Match", "Verification Provider", "Verification Status",
-    "Verification Quality Score", "Title Match",
+    "Original Industry", "Industry", "# of Employees", "Website Traffic Tier",
+    "Target Industry", "Force-Fit Industry",
+    "Email", "Sendable", "Email Source", "Person Linkedin Url", "Company Linkedin Url",
+    "Company Description", "Company Keywords",
+    "Blocklist", "Company RTRO", "Sustainability RTRO", "News RTRO",
+    "Physical Stores", "B2B/B2C", "ESP", "ICP Check", "ICP Prompt",
+    "Icebreaker Temp", "Icebreaker", "Social Proof", "Phone Number", "Department",
     "Colleague 1 First Name", "Colleague 1 Last Name", "Colleague 1 Title", "Colleague 1 Email",
     "Colleague 2 First Name", "Colleague 2 Last Name", "Colleague 2 Title", "Colleague 2 Email",
     "Colleague 3 First Name", "Colleague 3 Last Name", "Colleague 3 Title", "Colleague 3 Email",
     "Colleague 4 First Name", "Colleague 4 Last Name", "Colleague 4 Title", "Colleague 4 Email",
+    "_tab_route", "_website_source", "_icp_overall_pass", "Blitz Email Status",
+    "Name-Email Match", "Company-Domain Match", "Company-Name Match",
+    "Quality Alert", "Quality Alert Count",
 ]
 
 TABS = [
@@ -72,55 +80,88 @@ def _formal_de(lead: dict) -> str:
     return f"Herr {ln}" if g == "male" else (f"Frau {ln}" if g == "female" else ln)
 
 
+def _email_audit_cols(lead: dict) -> dict:
+    """The n8n-style granular match columns + quality alert, derived from the lead's email."""
+    email = (lead.get("email") or "").strip()
+    if "@" not in email:
+        return {"Name-Email Match": "NO_EMAIL", "Company-Domain Match": "NO_EMAIL",
+                "Company-Name Match": "NO_EMAIL", "Quality Alert": "", "Quality Alert Count": 0}
+    edom = email.split("@", 1)[1].lower()
+    name_status = "OK" if lead.get("name_match") == "yes" else "MISMATCH"
+    if is_free_mail(email):
+        return {"Name-Email Match": name_status, "Company-Domain Match": "NO_DATA",
+                "Company-Name Match": "NO_DATA",
+                "Quality Alert": "Free/personal email domain", "Quality Alert Count": 1}
+    eroot = root_label(edom)
+    webroot = root_label(lead.get("website") or "")
+    compslug = company_slug(lead.get("company_clean") or lead.get("company") or "")
+    dom_ok = bool(webroot and eroot and (webroot == eroot or webroot in eroot or eroot in webroot))
+    name_ok = bool(compslug and eroot and (compslug == eroot or compslug in eroot or eroot in compslug))
+    alerts = []
+    if not dom_ok and not name_ok:
+        alerts.append(f'Email domain "{edom}" does not match website/company')
+    return {
+        "Name-Email Match": name_status,
+        "Company-Domain Match": "OK" if dom_ok else "MISMATCH",
+        "Company-Name Match": "OK" if name_ok else "MISMATCH",
+        "Quality Alert": "; ".join(alerts),
+        "Quality Alert Count": len(alerts),
+    }
+
+
 def lead_to_row(lead: dict) -> dict:
     """Map an internal lead dict to the canonical header names (missing -> '')."""
     row = {h: "" for h in CANONICAL_HEADER}
+    title = lead.get("title_clean") or lead.get("title") or ""
     m = {
+        "Enriching Status APIs": "enriched" if (lead.get("email") or lead.get("description")) else "partial",
+        "Enriching Status ChatGPT": "enriched" if (lead.get("gender") in ("male", "female")) else "fallback",
         "Status ICP Check": lead.get("icp_status"),
         "ICP Check": lead.get("icp_check"),
+        "ICP Prompt": lead.get("icp_prompt"),
         "First Name": lead.get("first_name"),
         "First Name Lowercase": (lead.get("first_name") or "").lower(),
         "Gender": lead.get("gender"),
         "Last Name": lead.get("last_name"),
+        "Formal Last Name": _formal_de(lead),
         "Original Title": lead.get("title"),
-        "Title": lead.get("title_clean") or lead.get("title"),
-        "Title Lowercase": (lead.get("title_clean") or lead.get("title") or "").lower(),
+        "Title": title,
+        "Title Lowercase": title.lower(),
         "Title Lowercase Plural": lead.get("title_plural"),
         "Original CN": lead.get("company"),
         "Company Name": lead.get("company_clean") or lead.get("company"),
         "Website": lead.get("website"),
-        "# of Employees": lead.get("employees"),
-        "Original Industry": lead.get("industry"),
-        "Industry": lead.get("industry_clean") or lead.get("industry"),
-        "Target Industry": lead.get("target_industry"),
-        "Force-Fit Industry": lead.get("force_fit_industry"),
-        "Physical Stores": lead.get("physical_stores"),
-        "Icebreaker": lead.get("icebreaker"),
-        "Icebreaker Temp": lead.get("icebreaker"),
-        "Formal Last Name (DE)": _formal_de(lead),
-        "Company HQ City": lead.get("hq_city"),
-        "Company HQ Country": lead.get("hq_country"),
-        "Company Description": lead.get("description"),
-        "Company Keywords": lead.get("company_keywords"),
         "Person City": lead.get("city"),
         "Person Country": lead.get("country"),
         "Location": _copy_ready_location(lead),
+        "Company HQ City": lead.get("hq_city"),
+        "Company HQ Country": lead.get("hq_country"),
+        "Original Industry": lead.get("industry"),
+        "Industry": lead.get("industry_clean") or lead.get("industry"),
+        "# of Employees": lead.get("employees"),
+        "Website Traffic Tier": lead.get("web_traffic_tier"),
+        "Target Industry": lead.get("target_industry"),
+        "Force-Fit Industry": lead.get("force_fit_industry"),
         "Email": lead.get("email"),
         "Sendable": lead.get("sendable"),
         "Email Source": lead.get("email_source"),
-        "Blitz Email Status": lead.get("blitz_email_status"),
         "Person Linkedin Url": lead.get("linkedin_url"),
         "Company Linkedin Url": lead.get("company_linkedin_url"),
+        "Company Description": lead.get("description"),
+        "Company Keywords": lead.get("company_keywords"),
+        "Physical Stores": lead.get("physical_stores"),
         "B2B/B2C": lead.get("b2b_b2c"),
-        "Domain Match": lead.get("domain_match"),
-        "Name Match": lead.get("name_match"),
-        "Verification Provider": lead.get("verification_provider"),
-        "Verification Status": lead.get("verification_status"),
-        "Verification Quality Score": lead.get("verification_quality"),
-        "Title Match": lead.get("title_match"),
+        "ICP Prompt": lead.get("icp_prompt"),
+        "Icebreaker": lead.get("icebreaker"),
+        "Icebreaker Temp": lead.get("icebreaker"),
         "Social Proof": lead.get("social_proof"),
         "Department": lead.get("job_function"),
+        "_tab_route": lead.get("_tab_route"),
+        "_website_source": lead.get("website_source"),
+        "_icp_overall_pass": "TRUE" if lead.get("_passed") else "FALSE",
+        "Blitz Email Status": lead.get("blitz_email_status"),
     }
+    m.update(_email_audit_cols(lead))
     for i in range(1, 5):
         col = lead.get(f"colleague_{i}") or {}
         m[f"Colleague {i} First Name"] = col.get("first_name", "")
