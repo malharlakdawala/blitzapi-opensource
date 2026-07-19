@@ -8,7 +8,7 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: free
+    plan: pro
     region: oregon
     healthCheckPath: /api/enums
     autoDeploy: true
