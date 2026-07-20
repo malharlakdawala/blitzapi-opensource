@@ -32,8 +32,14 @@ async def api_key_gate(request, call_next):
 
 @app.on_event("startup")
 async def _startup() -> None:
+    # Create tables, but NEVER let a DB hiccup crash startup (which would fail the whole deploy).
+    # session() re-inits lazily, so the DB recovers on the next successful connection.
+    import logging
     from .db import init_db
-    init_db()   # create tables (SQLite locally / Supabase Postgres when DATABASE_URL points there)
+    try:
+        init_db()
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger("icp").warning("init_db failed at startup — DB features degrade until it recovers: %s", e)
 
 
 @app.get("/health")
