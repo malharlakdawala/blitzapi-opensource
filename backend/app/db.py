@@ -185,7 +185,9 @@ def run_list(limit: int = 50) -> list[dict]:
     with session() as s:
         rows = s.execute(select(Run).order_by(Run.created_at.desc()).limit(limit)).scalars().all()
         return [{"id": r.id, "status": r.status, "goal": r.goal, "counts": r.counts,
-                 "location": r.location, "created_at": r.created_at} for r in rows]
+                 "location": r.location, "created_at": r.created_at, "updated_at": r.updated_at,
+                 "campaign": (r.config or {}).get("campaign_name", ""), "summary": r.summary}
+                for r in rows]
 
 
 # ---------------------------------------------------------------- company cache

@@ -31,6 +31,8 @@ export default function App() {
   const [tam, setTam] = useState(null);
   const [busy, setBusy] = useState("");
   const [job, setJob] = useState(null);
+  const [runs, setRuns] = useState([]);
+  const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
   const [resolvedUrls, setResolvedUrls] = useState([]);
@@ -77,6 +79,7 @@ export default function App() {
       if (!cancelled) { setWaking(false); setErr("Backend not reachable at " + (import.meta.env.VITE_API_BASE || "http://localhost:8000") + " — it may still be starting; refresh in a minute."); }
     })();
     api.blocklists().then(setBlk).catch(() => {});
+    loadRuns();
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -145,7 +148,7 @@ export default function App() {
       try {
         const m = await api.jobStatus(job_id);
         setJob(m);
-        if (m.status === "done" || m.status === "error") clearInterval(poll);
+        if (m.status === "done" || m.status === "error") { clearInterval(poll); loadRuns(); }
       } catch { /* transient (e.g. cold start) — keep polling */ }
     }, 3000);
   });
@@ -382,6 +385,34 @@ export default function App() {
           )}
 
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
+
+          {runs.length > 0 && (
+            <div className="card">
+              <div className="jobhdr">Recent runs <span className="hint">latest {runs.length}</span></div>
+              <table>
+                <thead><tr><th>When</th><th>Campaign</th><th>Status</th><th>Sendable</th><th>Passed</th><th>Goal</th><th>Sheet</th></tr></thead>
+                <tbody>
+                  {runs.map((r) => {
+                    const c = r.counts || {};
+                    const passed = (c.ICP_Passed_With_Email || 0) + (c.ICP_Passed_Without_Email || 0) + (c.Recovery_Not_Sendable || 0);
+                    const when = r.created_at ? new Date(r.created_at * 1000).toLocaleString() : "—";
+                    return (
+                      <tr key={r.id}>
+                        <td>{when}</td>
+                        <td>{r.campaign || <code>{r.id}</code>}</td>
+                        <td><span className={`pill ${r.status === "done" ? "passed" : r.status === "error" ? "failed" : "manual_review"}`}>{r.status}</span></td>
+                        <td>{c.ICP_Passed_With_Email || 0}</td>
+                        <td>{passed}</td>
+                        <td>{r.goal}</td>
+                        <td>{String(r.location || "").startsWith("http") ? <a href={r.location} target="_blank" rel="noreferrer">open ↗</a> : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="muted">Note: the Google Sheet holds only the <b>latest</b> run's leads — older “open” links point at the same sheet (now overwritten). History above keeps each run's counts.</p>
+            </div>
+          )}
         </main>
       </div>
     </div>
