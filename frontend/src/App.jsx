@@ -28,7 +28,6 @@ export default function App() {
   const [client, setClient] = useState("");
   const [health, setHealth] = useState(null);
   const [waking, setWaking] = useState(false);
-  const [nl, setNl] = useState("");
   const [tam, setTam] = useState(null);
   const [busy, setBusy] = useState("");
   const [job, setJob] = useState(null);
@@ -118,18 +117,6 @@ export default function App() {
     finally { setBusy(""); }
   }
 
-  const parseNL = () => run("parse", async () => {
-    if (!nl.trim()) return;
-    const r = await api.parse(nl);
-    setF({
-      ...empty,
-      titles: r.person.titles || [], titles_exclude: r.person.titles_exclude || [],
-      countries: r.person.countries || [], job_levels: r.person.job_levels || [],
-      industries: r.company.industries || [], employee_ranges: r.company.employee_ranges || [],
-      keywords: r.company.keywords || [],
-    });
-  });
-
   const checkTam = () => run("tam", async () => setTam(await api.count(buildFilters())));
 
   const resolveDomains = () => run("domains", async () => {
@@ -217,12 +204,6 @@ export default function App() {
 
       <div className="body">
         <aside className="filters">
-          <div className="nlbox">
-            <label>✨ Describe your ICP (plain English)</label>
-            <textarea rows={3} placeholder="e.g. CFOs and finance directors at fintech companies in the Netherlands and Germany, 50–500 employees. Exclude crypto." value={nl} onChange={(e) => setNl(e.target.value)} />
-            <button className="primary sm" disabled={busy} onClick={parseNL}>{busy === "parse" ? "Parsing…" : "Parse into filters →"}</button>
-          </div>
-
           <h3>Person</h3>
           <label>Job titles (include)</label>
           <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type a title, Enter to add. [brackets]=exact" />
@@ -352,7 +333,7 @@ export default function App() {
             <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
           </div>
 
-          {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Waking up the backend (free tier sleeps when idle) — this can take up to a minute…</div>}
+          {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
           {err && <div className="err">{err}</div>}
 
           {tam && (
@@ -400,7 +381,7 @@ export default function App() {
             </div>
           )}
 
-          {!tam && !job && <div className="empty">Set filters (or describe your ICP in plain English), then <b>Check TAM</b> to see your audience before running a pull.</div>}
+          {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
         </main>
       </div>
     </div>
