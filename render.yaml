@@ -1,14 +1,15 @@
-# Render Blueprint — backend web service (Docker). Free tier, no card required.
+# Render Blueprint — backend web service (Docker).
 # Deploy: Render dashboard -> New -> Blueprint -> pick this repo -> it reads this file ->
 # you fill the secret env vars (marked sync:false) -> Create. Render builds backend/Dockerfile
 # from the git repo (so app/data/*.json is always present).
+# NOTE: `plan` is intentionally omitted — the plan is managed in the Render dashboard (currently
+# Pro). Pinning a plan value here can fail the Blueprint sync and block deploys.
 services:
   - type: web
     name: salesboutique-icp
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: pro
     region: oregon
     healthCheckPath: /api/enums
     autoDeploy: true
