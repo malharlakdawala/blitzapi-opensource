@@ -152,23 +152,44 @@ def used_record(client: str, rows: list[dict], campaign: str, date: str) -> int:
 
 
 # ---------------------------------------------------------------- runs
+def _reset_engine() -> None:
+    """Drop the (possibly dead) connection pool so the next call reconnects fresh."""
+    global _engine, _Session
+    try:
+        if _engine is not None:
+            _engine.dispose()
+    except Exception:  # noqa: BLE001
+        pass
+    _engine = None
+    _Session = None
+
+
 def run_upsert(meta: dict) -> None:
-    with session() as s:
-        row = s.get(Run, meta["id"])
-        if row is None:
-            row = Run(id=meta["id"], created_at=time.time())
-            s.add(row)
-        row.status = meta.get("status")
-        row.phase = meta.get("phase")
-        row.goal = meta.get("goal")
-        row.collected = meta.get("collected", 0)
-        row.processed = meta.get("processed", 0)
-        row.location = meta.get("location", "")
-        row.error = meta.get("error", "")
-        row.counts = meta.get("counts", {})
-        row.summary = meta.get("summary", {})
-        row.config = meta.get("config", {})
-        row.updated_at = time.time()
+    """Persist a run's state. Retries with a fresh connection so a transient DB blip (e.g. a
+    Supabase connection-limit drop) doesn't silently lose the run from history."""
+    for attempt in range(3):
+        try:
+            with session() as s:
+                row = s.get(Run, meta["id"])
+                if row is None:
+                    row = Run(id=meta["id"], created_at=time.time())
+                    s.add(row)
+                row.status = meta.get("status")
+                row.phase = meta.get("phase")
+                row.goal = meta.get("goal")
+                row.collected = meta.get("collected", 0)
+                row.processed = meta.get("processed", 0)
+                row.location = meta.get("location", "")
+                row.error = meta.get("error", "")
+                row.counts = meta.get("counts", {})
+                row.summary = meta.get("summary", {})
+                row.config = meta.get("config", {})
+                row.updated_at = time.time()
+            return
+        except Exception:  # noqa: BLE001 — transient connection error; reconnect + retry
+            _reset_engine()
+            if attempt < 2:
+                time.sleep(0.4 * (attempt + 1))
 
 
 def run_get(run_id: str) -> Optional[dict]:
