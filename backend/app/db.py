@@ -197,9 +197,12 @@ def run_get(run_id: str) -> Optional[dict]:
         r = s.get(Run, run_id)
         if not r:
             return None
+        counts = r.counts or {}
         return {"id": r.id, "status": r.status, "phase": r.phase, "goal": r.goal,
                 "collected": r.collected, "processed": r.processed, "location": r.location,
-                "error": r.error, "counts": r.counts, "summary": r.summary}
+                "error": r.error, "counts": counts, "summary": r.summary,
+                "delivered": counts.get("ICP_Passed_With_Email", 0),
+                "campaign": (r.config or {}).get("campaign_name", "")}
 
 
 def run_list(limit: int = 50) -> list[dict]:

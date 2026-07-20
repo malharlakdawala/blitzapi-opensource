@@ -141,14 +141,21 @@ class JobManager:
         return job_id
 
     def get(self, job_id: str) -> Optional[dict]:
+        # Prefer the DB (shared source of truth) so status is CONSISTENT across workers/restarts —
+        # reading per-process in-memory state caused a live/stale "queued" flicker while polling.
+        from . import db
+        try:
+            rec = db.run_get(job_id)
+        except Exception:  # noqa: BLE001
+            rec = None
+        if rec:
+            return rec
         if job_id in _REGISTRY:
             return _REGISTRY[job_id]
         p = JOBS_DIR / job_id / "meta.json"
         if p.exists():
-            _REGISTRY[job_id] = json.loads(p.read_text(encoding="utf-8"))
-            return _REGISTRY[job_id]
-        from . import db                       # persisted run history (survives restart/deploy)
-        return db.run_get(job_id)
+            return json.loads(p.read_text(encoding="utf-8"))
+        return None
 
     def list(self) -> list[dict]:
         from . import db
@@ -157,10 +164,11 @@ class JobManager:
     def _save(self, job_id: str) -> None:
         meta = _REGISTRY[job_id]
         (JOBS_DIR / job_id / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-        # Persist to the DB at most every 5s (+ always on terminal state) — avoids a network
-        # round-trip on every progress tick, which would slow big runs.
+        # Persist to the DB at most every 2s (+ always on terminal state) — status is now served
+        # FROM the DB, so this cadence sets how smoothly the live progress bar advances. Still
+        # throttled so a big run isn't a network round-trip on every tick.
         now = time.time()
-        if meta.get("status") in ("done", "error") or now - meta.get("_db_ts", 0) > 5:
+        if meta.get("status") in ("done", "error") or now - meta.get("_db_ts", 0) > 2:
             meta["_db_ts"] = now
             try:
                 from . import db
