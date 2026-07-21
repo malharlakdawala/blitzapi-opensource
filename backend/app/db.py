@@ -211,11 +211,13 @@ def run_mark(run_id: str, status: str, note: str = "") -> bool:
 
 
 def runs_nonterminal() -> list[dict]:
-    """Runs left in a non-terminal state by a prior process — candidates for resume-or-cancel."""
+    """Runs that should be resumed-or-cancelled on startup: those left mid-flight by a prior process,
+    PLUS 'error' runs (a transient API blip may have killed one) — resume replays from the checkpoint,
+    so if the error was permanent it simply errors again; if transient, it finishes."""
     try:
         with session() as s:
             rows = s.execute(
-                select(Run).where(Run.status.in_(["running", "queued", "cancelling"]))
+                select(Run).where(Run.status.in_(["running", "queued", "cancelling", "error"]))
             ).scalars().all()
             return [{"id": r.id, "config": r.config or {}, "goal": r.goal, "phase": r.phase,
                      "collected": r.collected, "processed": r.processed,

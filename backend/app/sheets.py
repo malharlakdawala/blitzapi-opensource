@@ -71,6 +71,26 @@ TABS = [
 ]
 
 
+def _gs_retry(fn, *args, **kwargs):
+    """Retry a gspread/Google-Sheets API call on transient errors (429 rate-limit, 5xx). Google
+    Sheets throttles + occasionally 503s on big runs; without this, one blip kills the whole pull.
+    Each write is a single API call, so a retry can't double-write (a failed call wrote nothing)."""
+    import time as _t
+    last = None
+    for attempt in range(6):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as e:  # noqa: BLE001 — gspread.exceptions.APIError and friends
+            last = e
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            is_api_error = "APIError" in type(e).__name__
+            transient = code in (429, 500, 502, 503, 504) or (is_api_error and code is None)
+            if not transient or attempt == 5:
+                raise
+            _t.sleep(min(1.5 * (2 ** attempt), 20))     # 1.5,3,6,12,20,20s
+    raise last  # pragma: no cover
+
+
 def _clean_url(u) -> str:
     """Decode percent-encoded LinkedIn vanity slugs (accents/emoji) to readable form for the sheet,
     e.g. 'lina-schr%c3%b6der' -> 'lina-schröder'. Two passes clear the rare double-encode (%2525…).
@@ -271,33 +291,33 @@ class GoogleSheetsOutput:
         """Clear the standard run tabs so a reused sheet shows only the latest run's results."""
         for name in TABS:
             try:
-                self.sh.worksheet(name).clear()
+                _gs_retry(self.sh.worksheet(name).clear)
             except Exception:  # noqa: BLE001 — tab may not exist yet
                 pass
 
     def _tab(self, name: str, header: list[str]):
         try:
-            ws = self.sh.worksheet(name)
+            ws = _gs_retry(self.sh.worksheet, name)
         except Exception:  # noqa: BLE001
-            ws = self.sh.add_worksheet(title=name, rows=1000, cols=max(26, len(header)))
-        existing = ws.row_values(1)
+            ws = _gs_retry(self.sh.add_worksheet, title=name, rows=1000, cols=max(26, len(header)))
+        existing = _gs_retry(ws.row_values, 1)
         if existing != header:                       # header-seed (avoid 26-col default)
-            ws.update([header], "A1")
-            ws.freeze(rows=1)
+            _gs_retry(ws.update, [header], "A1")
+            _gs_retry(ws.freeze, rows=1)
         return ws
 
     def write_tab(self, tab: str, rows: list[dict]) -> None:
         ws = self._tab(tab, CANONICAL_HEADER)
         if rows:
             values = [[r.get(h, "") for h in CANONICAL_HEADER] for r in rows]
-            ws.append_rows(values, value_input_option="RAW")
+            _gs_retry(ws.append_rows, values, value_input_option="RAW")
 
     def write_run_status(self, summary: dict) -> None:
         ws = self._tab("Run_Status", ["Key", "Value"])
-        ws.clear()                                     # rewrite so a resumed run doesn't stack blocks
-        ws.update([["Key", "Value"]], "A1")
-        ws.append_rows([[k, json.dumps(v) if isinstance(v, (dict, list)) else str(v)]
-                        for k, v in summary.items()], value_input_option="RAW")
+        _gs_retry(ws.clear)                            # rewrite so a resumed run doesn't stack blocks
+        _gs_retry(ws.update, [["Key", "Value"]], "A1")
+        _gs_retry(ws.append_rows, [[k, json.dumps(v) if isinstance(v, (dict, list)) else str(v)]
+                                   for k, v in summary.items()], value_input_option="RAW")
 
     @property
     def location(self) -> str:
