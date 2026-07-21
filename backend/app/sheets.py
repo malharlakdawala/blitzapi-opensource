@@ -245,7 +245,7 @@ class LocalXlsxOutput:
 class GoogleSheetsOutput:
     """Writes to a Google Sheet via a service account (gspread)."""
 
-    def __init__(self, run_id: str, spreadsheet_id: str = "", title: str = ""):
+    def __init__(self, run_id: str, spreadsheet_id: str = "", title: str = "", resume: bool = False):
         import gspread  # local import so CSV path needs no google deps
         from google.oauth2.service_account import Credentials
 
@@ -256,7 +256,8 @@ class GoogleSheetsOutput:
         self.gc = gspread.authorize(creds)
         if spreadsheet_id:
             self.sh = self.gc.open_by_key(spreadsheet_id)
-            self._reset_run_tabs()      # one shared sheet, reused — wipe the previous run so it's clean
+            if not resume:              # fresh run wipes the previous run; a RESUME keeps rows already delivered
+                self._reset_run_tabs()
         else:
             # A service account has NO Drive storage, so gc.create() fails with a quota error. Require a
             # user-owned sheet shared with the SA instead (set GOOGLE_SHEET_ID).
@@ -333,8 +334,8 @@ def _google_creds_info() -> Optional[dict]:
     return None
 
 
-def make_output(run_id: str, spreadsheet_id: str = "", title: str = ""):
+def make_output(run_id: str, spreadsheet_id: str = "", title: str = "", resume: bool = False):
     """Google Sheets if a real service-account credential is configured, else local .xlsx fallback."""
     if _google_creds_info() is not None:
-        return GoogleSheetsOutput(run_id, spreadsheet_id or get_settings().google_sheet_id, title)
+        return GoogleSheetsOutput(run_id, spreadsheet_id or get_settings().google_sheet_id, title, resume=resume)
     return LocalXlsxOutput(run_id)

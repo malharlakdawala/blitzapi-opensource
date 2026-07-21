@@ -186,6 +186,37 @@ class JobManager:
         db.run_mark(job_id, "cancelled", "stopped (no active task — server had restarted)")
         return {"job_id": job_id, "status": "cancelled"}
 
+    def can_resume(self, job_id: str) -> bool:
+        """A run is resumable if a checkpoint survived (persistent disk) and it wasn't finished."""
+        st = self._load_state(job_id)
+        return bool(st and not st.get("done"))
+
+    async def resume_pending(self) -> int:
+        """Startup: relaunch runs that were mid-flight AND still have a checkpoint (persistent disk);
+        cancel the ones with no checkpoint. Returns how many were resumed. Called from app startup."""
+        import asyncio
+        from . import db
+        resumed = 0
+        try:
+            pending = db.runs_nonterminal()
+        except Exception:  # noqa: BLE001
+            pending = []
+        for rec in pending:
+            jid = rec["id"]
+            if self.can_resume(jid) and rec.get("config"):
+                _REGISTRY[jid] = {
+                    "id": jid, "status": "running", "phase": rec.get("phase") or "collect",
+                    "goal": rec.get("goal"), "collected": rec.get("collected", 0),
+                    "processed": rec.get("processed", 0), "counts": rec.get("counts") or {},
+                    "location": rec.get("location", ""), "error": "", "config": rec.get("config") or {},
+                    "summary": rec.get("summary") or {},
+                }
+                asyncio.create_task(self.run(jid))     # fire-and-forget; run() resumes from checkpoint
+                resumed += 1
+            else:
+                db.run_mark(jid, "cancelled", "interrupted by a server restart (no checkpoint to resume)")
+        return resumed
+
     def list(self) -> list[dict]:
         from . import db
         return db.run_list(limit=100)          # history from the DB (SQLite / Supabase)
@@ -243,7 +274,8 @@ class JobManager:
 
                 # resume if a prior (unfinished) run left checkpoint state for this job
                 prior = self._load_state(job_id)
-                if prior and not prior.get("done"):
+                resuming = bool(prior and not prior.get("done"))
+                if resuming:
                     state = prior
                     meta["resumed"] = True
                 else:
@@ -252,8 +284,9 @@ class JobManager:
                              "counts": {}, "seen": [], "chunk": 0, "done": False}
                 seen: set[str] = set(state["seen"])
 
-                # ONE append-capable output object, reused across every chunk (progressive delivery)
-                out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}")
+                # ONE append-capable output object, reused across every chunk (progressive delivery).
+                # On resume, DON'T wipe the sheet — keep the rows already delivered, keep appending.
+                out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}", resume=resuming)
                 meta["location"] = out.location
                 self._save(job_id)
 

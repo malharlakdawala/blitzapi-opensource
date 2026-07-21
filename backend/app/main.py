@@ -35,15 +35,18 @@ async def _startup() -> None:
     # Create tables, but NEVER let a DB hiccup crash startup (which would fail the whole deploy).
     # session() re-inits lazily, so the DB recovers on the next successful connection.
     import logging
-    from .db import init_db, reconcile_stale_runs
+    from .db import init_db
+    from .jobs import manager
     log = logging.getLogger("icp")
     try:
         init_db()
-        healed = reconcile_stale_runs()   # phantom 'running' rows from a prior process -> cancelled
-        if healed:
-            log.info("reconciled %d stale run(s) to cancelled on startup", healed)
+        # A prior process may have died mid-run (OOM / platform restart / deploy). Relaunch any run
+        # whose checkpoint survived on the persistent disk; cancel the rest. Nothing re-bought.
+        resumed = await manager.resume_pending()
+        if resumed:
+            log.info("resumed %d interrupted run(s) from checkpoint on startup", resumed)
     except Exception as e:  # noqa: BLE001
-        log.warning("init_db failed at startup — DB features degrade until it recovers: %s", e)
+        log.warning("startup init/resume failed — DB features degrade until it recovers: %s", e)
 
 
 @app.get("/health")

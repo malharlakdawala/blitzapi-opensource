@@ -11,8 +11,14 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     region: oregon
-    healthCheckPath: /api/enums
+    healthCheckPath: /health          # trivial (was /api/enums, which rebuilt a 530-item list per ping)
     autoDeploy: true
+    # Persistent disk for run checkpoints (state.json / raw.jsonl) so a restart (OOM, platform
+    # maintenance, deploy) RESUMES a run from its last chunk instead of losing it. Survives redeploys.
+    disk:
+      name: icp-checkpoints
+      mountPath: /app/data
+      sizeGB: 1
     envVars:
       # --- non-secret config (safe to keep here) ---
       - key: LLM_PROVIDER

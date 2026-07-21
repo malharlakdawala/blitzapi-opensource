@@ -210,6 +210,22 @@ def run_mark(run_id: str, status: str, note: str = "") -> bool:
         return False
 
 
+def runs_nonterminal() -> list[dict]:
+    """Runs left in a non-terminal state by a prior process — candidates for resume-or-cancel."""
+    try:
+        with session() as s:
+            rows = s.execute(
+                select(Run).where(Run.status.in_(["running", "queued", "cancelling"]))
+            ).scalars().all()
+            return [{"id": r.id, "config": r.config or {}, "goal": r.goal, "phase": r.phase,
+                     "collected": r.collected, "processed": r.processed,
+                     "counts": r.counts or {}, "summary": r.summary or {}, "location": r.location}
+                    for r in rows]
+    except Exception:  # noqa: BLE001
+        _reset_engine()
+        return []
+
+
 def reconcile_stale_runs() -> int:
     """On startup, any run still 'running'/'queued'/'cancelling' is stale — its in-memory task died
     with the previous process (checkpoints are ephemeral across a redeploy). Mark them cancelled so
