@@ -35,6 +35,7 @@ JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 
 _REGISTRY: dict[str, dict] = {}
+_CANCEL: set[str] = set()          # job ids requested to stop; the run loop checks this between chunks
 _HEAVY_LOCK = asyncio.Lock()
 
 _CLASSIFY_SYS = (
@@ -157,6 +158,30 @@ class JobManager:
             return json.loads(p.read_text(encoding="utf-8"))
         return None
 
+    def cancel(self, job_id: str) -> dict:
+        """Request a graceful stop. The run loop checks _CANCEL between chunks and exits, keeping
+        everything already delivered to the sheet. Returns the current status for the UI.
+        Single worker => the running job lives in THIS process's _REGISTRY, so this is reliable."""
+        from . import db
+        rec = None
+        try:
+            rec = db.run_get(job_id)
+        except Exception:  # noqa: BLE001
+            pass
+        status = (rec or _REGISTRY.get(job_id) or {}).get("status")
+        if status in ("done", "error", "cancelled"):
+            return {"job_id": job_id, "status": status, "note": "already finished"}
+        _CANCEL.add(job_id)
+        # reflect "cancelling" immediately (single worker: same-process meta) so the UI updates now
+        meta = _REGISTRY.get(job_id)
+        if meta is not None:
+            meta["status"] = "cancelling"
+            try:
+                self._save(job_id)
+            except Exception:  # noqa: BLE001
+                pass
+        return {"job_id": job_id, "status": "cancelling"}
+
     def list(self) -> list[dict]:
         from . import db
         return db.run_list(limit=100)          # history from the DB (SQLite / Supabase)
@@ -229,7 +254,11 @@ class JobManager:
                 self._save(job_id)
 
                 CHUNK = min(150, raw_cap)                        # ~n8n chunk size; small goals shrink it
+                cancelled = False
                 while True:
+                    if job_id in _CANCEL:                         # user pressed Stop — exit gracefully
+                        cancelled = True
+                        break
                     if state["delivered"] >= cfg.goal:            # delivered what was asked
                         break
                     if state["exhausted"]:                        # Blitz cursor + shards drained
@@ -271,18 +300,19 @@ class JobManager:
                             "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
                     if tab not in state["counts"]:
                         out.write_tab(tab, [])
-                summary = self._run_summary(job_id, cfg, state, "COMPLETE")
+                summary = self._run_summary(job_id, cfg, state, "CANCELLED" if cancelled else "COMPLETE")
                 out.write_run_status(summary)
                 state["done"] = True
                 self._save_state(job_id, state)
                 meta["counts"] = state["counts"]
                 meta["summary"] = summary
-                meta["status"] = "done"
-                meta["phase"] = "done"
+                meta["status"] = "cancelled" if cancelled else "done"
+                meta["phase"] = "cancelled" if cancelled else "done"
             except Exception as e:  # noqa: BLE001 — surface loudly, never silent-empty
                 meta["status"] = "error"
                 meta["error"] = f"{type(e).__name__}: {e}"
             finally:
+                _CANCEL.discard(job_id)               # clear the flag whatever the outcome
                 self._save(job_id)
 
     async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter,

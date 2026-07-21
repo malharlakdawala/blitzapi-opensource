@@ -25,6 +25,7 @@ export const api = {
   search: (filters, limit = 25) => req(`/api/search?limit=${limit}`, "POST", filters),
   startJob: (cfg) => req("/api/jobs", "POST", cfg),
   jobStatus: (id) => req(`/api/jobs/${id}`),
+  cancelJob: (id) => req(`/api/jobs/${id}/cancel`, "POST"),
   listJobs: () => req("/api/jobs"),
   listPresets: () => req("/api/presets"),
   getPreset: (n) => req(`/api/presets/${encodeURIComponent(n)}`),

@@ -150,9 +150,15 @@ export default function App() {
       try {
         const m = await api.jobStatus(job_id);
         setJob(m);
-        if (m.status === "done" || m.status === "error") { clearInterval(poll); loadRuns(); }
+        if (["done", "error", "cancelled"].includes(m.status)) { clearInterval(poll); loadRuns(); }
       } catch { /* transient (e.g. cold start) — keep polling */ }
     }, 3000);
+  });
+
+  const stopPull = () => run("stop", async () => {
+    if (!job?.id) return;
+    await api.cancelJob(job.id);
+    setJob((j) => ({ ...j, status: "cancelling" }));   // reflect immediately; poll confirms "cancelled"
   });
 
   const savePreset = () => run("preset", async () => {
@@ -337,6 +343,11 @@ export default function App() {
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
             <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/company</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = ∞" /></div>
             <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+            {job && ["queued", "running", "cancelling"].includes(job.status) && (
+              <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
+                {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
+              </button>
+            )}
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}

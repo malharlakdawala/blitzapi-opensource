@@ -61,6 +61,8 @@ main { flex: 1; padding: 20px; overflow-y: auto; height: calc(100vh - 57px); }
 .actions { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .primary { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
 .run { background: var(--green); color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
+.stop { background: #e5484d; color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
+.stop:disabled { opacity: .6; }
 .goal { display: flex; align-items: center; gap: 6px; }
 .goal label { font-size: 12px; color: var(--grey); }
 .goal input { width: 90px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }

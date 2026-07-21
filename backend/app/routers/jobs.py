@@ -30,6 +30,14 @@ async def job_status(job_id: str) -> dict:
     return meta
 
 
+@router.post("/{job_id}/cancel")
+async def cancel_job(job_id: str) -> dict:
+    """Gracefully stop a running pull. Anything already delivered to the sheet is kept."""
+    if manager.get(job_id) is None:
+        raise HTTPException(404, "job not found")
+    return manager.cancel(job_id)
+
+
 @router.get("")
 async def list_jobs() -> dict:
     return {"jobs": manager.list()}
