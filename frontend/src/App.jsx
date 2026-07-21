@@ -49,6 +49,7 @@ export default function App() {
   const [tam, setTam] = useState(null);
   const [busy, setBusy] = useState("");
   const [job, setJob] = useState(null);
+  const [indWarn, setIndWarn] = useState([]);   // industry values that won't map to Blitz (live)
   const [runs, setRuns] = useState([]);
   const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
   const [presets, setPresets] = useState([]);
@@ -123,6 +124,17 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // Live industry validation — flag any include/exclude value that won't map to Blitz (never a silent
+  // drop). Debounced; uses the backend's exact resolve() so aliases don't produce false warnings.
+  useEffect(() => {
+    const vals = [...f.industries, ...f.industries_exclude];
+    if (vals.length === 0) { setIndWarn([]); return; }
+    const t = setTimeout(() => {
+      api.validateIndustries(vals).then((r) => setIndWarn(r.unmatched || [])).catch(() => {});
+    }, 350);
+    return () => clearTimeout(t);
+  }, [f.industries, f.industries_exclude]);
 
   const countryOpts = (enums?.countries || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }));
 
@@ -321,7 +333,13 @@ export default function App() {
             <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
             <label>Exclude</label>
             <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
-            <div className="hint">Pick from the list so each maps to Blitz exactly. After <b>Check TAM</b>, any unrecognized value is flagged — never silently dropped.</div>
+            {indWarn.length > 0 && (
+              <div className="warn">⚠ {indWarn.length} needs attention — won't match Blitz, so it will NOT be applied: {indWarn.join(", ")}. Pick the closest option from the list.</div>
+            )}
+            {indWarn.length === 0 && (f.industries.length + f.industries_exclude.length) > 0 && (
+              <div className="okmsg">✓ all {f.industries.length + f.industries_exclude.length} industr{(f.industries.length + f.industries_exclude.length) === 1 ? "y" : "ies"} map to Blitz.</div>
+            )}
+            <div className="hint">Pick from the list so each maps to Blitz exactly. Unrecognized values are flagged here — never silently dropped.</div>
           </Sec>
 
           <Sec title="Company details">

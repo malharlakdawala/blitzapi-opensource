@@ -29,6 +29,14 @@ def _lead_view(r: dict) -> dict:
     }
 
 
+@router.post("/industries/validate")
+async def validate_industries(values: list[str]) -> dict:
+    """Live check: which industry values map to Blitz's enum vs would be dropped. Uses the SAME
+    resolve() as the search body, so aliases (e.g. 'saas'->'Software Development') don't false-warn."""
+    matched, unmatched = resolve_industries(values)
+    return {"matched": matched, "unmatched": unmatched}
+
+
 @router.post("/count", response_model=CountResult)
 async def count(filters: SearchFilter) -> CountResult:
     """TAM check — total audience size + a small ICP-scored preview sample."""

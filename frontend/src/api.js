@@ -22,6 +22,7 @@ export const api = {
   blocklists: () => req("/api/blocklists"),
   parse: (text) => req("/api/parse", "POST", { text }),
   count: (filters) => req("/api/count", "POST", filters),
+  validateIndustries: (values) => req("/api/industries/validate", "POST", values),
   search: (filters, limit = 25) => req(`/api/search?limit=${limit}`, "POST", filters),
   startJob: (cfg) => req("/api/jobs", "POST", cfg),
   jobStatus: (id) => req(`/api/jobs/${id}`),
