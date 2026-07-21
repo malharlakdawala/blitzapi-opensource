@@ -219,8 +219,8 @@ def runs_nonterminal() -> list[dict]:
             rows = s.execute(
                 select(Run).where(Run.status.in_(["running", "queued", "cancelling", "error"]))
             ).scalars().all()
-            return [{"id": r.id, "config": r.config or {}, "goal": r.goal, "phase": r.phase,
-                     "collected": r.collected, "processed": r.processed,
+            return [{"id": r.id, "status": r.status, "config": r.config or {}, "goal": r.goal,
+                     "phase": r.phase, "collected": r.collected, "processed": r.processed,
                      "counts": r.counts or {}, "summary": r.summary or {}, "location": r.location}
                     for r in rows]
     except Exception:  # noqa: BLE001

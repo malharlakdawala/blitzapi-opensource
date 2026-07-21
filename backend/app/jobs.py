@@ -229,7 +229,10 @@ class JobManager:
             pending = []
         for rec in pending:
             jid = rec["id"]
-            if self.can_resume(jid) and rec.get("config"):
+            if rec.get("status") == "cancelling":
+                # user asked to stop it before the restart — honor that, don't resurrect it
+                db.run_mark(jid, "cancelled", "stopped by user")
+            elif self.can_resume(jid) and rec.get("config"):
                 self._relaunch(jid, rec)               # rebuild meta + run() resumes from checkpoint
                 resumed += 1
             else:

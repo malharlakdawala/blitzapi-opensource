@@ -82,6 +82,28 @@ export default function App() {
     api.blocklists().then(setBlk).catch(() => {});
     loadRuns();
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
+    // Re-attach the run window after a refresh. The run lives on the SERVER, so ask it for the most
+    // recent active run (works even for runs started before this code, or from another device/tab).
+    // Fall back to the last saved job id to show a finished run's final state.
+    (async () => {
+      let saved = null;
+      try { saved = localStorage.getItem("activeJobId"); } catch { /* private mode */ }
+      try {
+        const { jobs } = await api.listJobs();
+        const active = (jobs || []).find((j) => ["queued", "running", "cancelling"].includes(j.status));
+        if (!cancelled && active) {
+          const full = await api.jobStatus(active.id).catch(() => active);
+          if (cancelled) return;
+          setJob(full || active);
+          try { localStorage.setItem("activeJobId", active.id); } catch { /* private mode */ }
+          watchJob(active.id);
+          return;
+        }
+      } catch { /* fall through to saved */ }
+      if (saved && !cancelled) {
+        api.jobStatus(saved).then((m) => { if (!cancelled && m) setJob(m); }).catch(() => {});
+      }
+    })();
     return () => { cancelled = true; };
   }, []);
 
@@ -142,6 +164,18 @@ export default function App() {
   });
   const acceptedSug = suggestions.filter((s) => !rejectedSug.includes(s.domain));
 
+  // Poll a job's status into the run window. Reused by startPull AND by the on-load re-attach
+  // (below) so the window survives a browser refresh — the run lives on the server, not the tab.
+  const watchJob = (job_id) => {
+    const poll = setInterval(async () => {
+      try {
+        const m = await api.jobStatus(job_id);
+        setJob(m);
+        if (["done", "error", "cancelled"].includes(m.status)) { clearInterval(poll); loadRuns(); }
+      } catch { /* transient (e.g. cold start) — keep polling */ }
+    }, 3000);
+  };
+
   const startPull = () => run("pull", async () => {
     // Force-fit is optional — when empty, every lead is classified "Fallback" server-side.
     if (!spFallback.trim()) return setErr("Social proof (fallback) is required before running a pull.");
@@ -151,14 +185,9 @@ export default function App() {
       client, client_blocklists: selBlk, enrich_colleagues: true,
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
     });
+    try { localStorage.setItem("activeJobId", job_id); } catch { /* private mode */ }
     setJob({ id: job_id, status: "queued" });
-    const poll = setInterval(async () => {
-      try {
-        const m = await api.jobStatus(job_id);
-        setJob(m);
-        if (["done", "error", "cancelled"].includes(m.status)) { clearInterval(poll); loadRuns(); }
-      } catch { /* transient (e.g. cold start) — keep polling */ }
-    }, 3000);
+    watchJob(job_id);
   });
 
   const stopPull = () => run("stop", async () => {
