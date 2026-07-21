@@ -267,6 +267,7 @@ export default function App() {
             <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
           </div>
 
+          <div className="grouphdr">Person filters</div>
           <Sec title="Job titles" open={true}>
             <label>Include</label>
             <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Paste a list (commas or new lines) — or type + Enter" />
@@ -298,6 +299,7 @@ export default function App() {
             <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
           </Sec>
 
+          <div className="grouphdr">Company filters</div>
           <Sec title="Company size">
             <label>Preset buckets</label>
             <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
@@ -371,6 +373,7 @@ export default function App() {
             <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
           </Sec>
 
+          <div className="grouphdr">Campaign &amp; delivery</div>
           <Sec title="🎯 Campaign &amp; enrichment" note="required" open={true}>
             <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything “Fallback”</span></label>
             <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
