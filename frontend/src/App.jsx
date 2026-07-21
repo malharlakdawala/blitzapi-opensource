@@ -138,6 +138,20 @@ export default function App() {
 
   const countryOpts = (enums?.countries || []).map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }));
 
+  // Pre-TAM filter check: catch anything that won't reach Blitz (so the count reflects the real query).
+  const _validCodes = new Set((enums?.countries || []).map((c) => c.code));
+  const _badCountries = enums ? f.countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
+  const _badHq = enums ? f.hq_countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
+  const _postFetch = [
+    ...(f.cities.length ? ["Cities"] : []),
+    ...(f.keywords_exclude.length ? ["Keywords-exclude"] : []),
+  ];
+  const filterIssues = [
+    ...(indWarn.length ? [`${indWarn.length} industry value(s) NOT recognized — won't be applied: ${indWarn.join(", ")}`] : []),
+    ..._badCountries.length ? [`Invalid person country code(s): ${_badCountries.join(", ")}`] : [],
+    ..._badHq.length ? [`Invalid HQ country code(s): ${_badHq.join(", ")}`] : [],
+  ];
+
   function buildFilters() {
     return {
       person: {
@@ -421,9 +435,24 @@ export default function App() {
         </aside>
 
         <main>
+          {(filterIssues.length > 0 || _postFetch.length > 0) && (
+            <div className="card">
+              <div className="jobhdr">🔎 Filter check <span className="hint">review before Check TAM so the count reflects every filter</span></div>
+              {filterIssues.map((s, i) => <div key={i} className="warn">⚠ {s}. Fix it (pick from the list) before checking the count.</div>)}
+              {_postFetch.length > 0 && (
+                <div className="warn" style={{ background: "rgba(59,130,246,.1)", color: "#9dc0ff", borderColor: "rgba(59,130,246,.3)" }}>
+                  ℹ {_postFetch.join(", ")} are <b>post-fetch</b> filters — they trim the delivered leads but are NOT reflected in the TAM count.
+                </div>
+              )}
+            </div>
+          )}
+          {filterIssues.length === 0 && _postFetch.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
+            <div className="okmsg" style={{ marginBottom: 12 }}>✓ Filters validated — every enum-bound filter maps to Blitz.</div>
+          )}
           <div className="actions">
             <span className="step">Step 1 — preview</span>
             <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
+            {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) above</span>}
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
