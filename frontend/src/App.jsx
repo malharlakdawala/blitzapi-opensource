@@ -224,6 +224,7 @@ export default function App() {
           <h3>Person</h3>
           <label>Job titles (include)</label>
           <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type a title, Enter to add. [brackets]=exact" />
+          <div className="hint">One title per chip — type each and press <b>Enter</b> (commas don’t split). e.g. <code>CEO</code> ⏎ <code>CFO</code> ⏎ <code>CMO</code> ⏎. Wrap in <code>[brackets]</code> for an exact match (<code>[CEO]</code>). Multiple = matches any.</div>
           <label>Job titles (exclude)</label>
           <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="assistant, deputy…" />
           <label>Countries</label>

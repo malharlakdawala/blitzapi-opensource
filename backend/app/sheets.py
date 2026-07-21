@@ -50,7 +50,8 @@ CANONICAL_HEADER = [
     "Person City", "Person Country", "Location", "Company HQ City", "Company HQ Country",
     "Original Industry", "Industry", "# of Employees", "Website Traffic Tier",
     "Target Industry", "Force-Fit Industry",
-    "Email", "Sendable", "Email Source", "Person Linkedin Url", "Company Linkedin Url",
+    "Email", "Sendable", "Verification Status", "Verification Quality", "Email Source",
+    "Person Linkedin Url", "Company Linkedin Url",
     "Company Description", "Company Keywords",
     "Blocklist", "Company RTRO", "Sustainability RTRO", "News RTRO",
     "Physical Stores", "B2B/B2C", "ESP", "ICP Check", "ICP Prompt",
@@ -68,6 +69,25 @@ TABS = [
     "ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
     "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads", "Run_Status",
 ]
+
+
+def _clean_url(u) -> str:
+    """Decode percent-encoded LinkedIn vanity slugs (accents/emoji) to readable form for the sheet,
+    e.g. 'lina-schr%c3%b6der' -> 'lina-schröder'. Two passes clear the rare double-encode (%2525…).
+    The encoded form still works when clicked; this is readability + neutralizes the double-encode."""
+    import urllib.parse
+    u = (u or "").strip()
+    if "%" not in u:
+        return u
+    try:
+        for _ in range(2):
+            dec = urllib.parse.unquote(u)
+            if dec == u:
+                break
+            u = dec
+    except Exception:  # noqa: BLE001
+        pass
+    return u
 
 
 def _formal_de(lead: dict) -> str:
@@ -144,9 +164,11 @@ def lead_to_row(lead: dict) -> dict:
         "Force-Fit Industry": lead.get("force_fit_industry"),
         "Email": lead.get("email"),
         "Sendable": lead.get("sendable"),
+        "Verification Status": lead.get("verification_status"),      # MV verdict: ok / catch_all / invalid / …
+        "Verification Quality": lead.get("verification_quality"),    # good / risky / bad — WHY a lead isn't sendable
         "Email Source": lead.get("email_source"),
-        "Person Linkedin Url": lead.get("linkedin_url"),
-        "Company Linkedin Url": lead.get("company_linkedin_url"),
+        "Person Linkedin Url": _clean_url(lead.get("linkedin_url")),
+        "Company Linkedin Url": _clean_url(lead.get("company_linkedin_url")),
         "Company Description": lead.get("description"),
         "Company Keywords": lead.get("company_keywords"),
         "Physical Stores": lead.get("physical_stores"),

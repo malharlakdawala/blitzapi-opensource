@@ -192,6 +192,45 @@ def run_upsert(meta: dict) -> None:
                 time.sleep(0.4 * (attempt + 1))
 
 
+def run_mark(run_id: str, status: str, note: str = "") -> bool:
+    """Force a run to a terminal status (used to cancel a run whose process is gone / a zombie)."""
+    try:
+        with session() as s:
+            row = s.get(Run, run_id)
+            if row is None or row.status in ("done", "error", "cancelled"):
+                return False
+            row.status = status
+            row.phase = status
+            if note:
+                row.error = note
+            row.updated_at = time.time()
+        return True
+    except Exception:  # noqa: BLE001
+        _reset_engine()
+        return False
+
+
+def reconcile_stale_runs() -> int:
+    """On startup, any run still 'running'/'queued'/'cancelling' is stale — its in-memory task died
+    with the previous process (checkpoints are ephemeral across a redeploy). Mark them cancelled so
+    they don't linger as phantom 'running' rows in history. Returns how many were healed."""
+    healed = 0
+    try:
+        with session() as s:
+            rows = s.execute(
+                select(Run).where(Run.status.in_(["running", "queued", "cancelling"]))
+            ).scalars().all()
+            for r in rows:
+                r.status = "cancelled"
+                r.phase = "cancelled"
+                r.error = r.error or "interrupted by a server restart"
+                r.updated_at = time.time()
+                healed += 1
+    except Exception:  # noqa: BLE001 — never let cleanup break startup
+        _reset_engine()
+    return healed
+
+
 def run_get(run_id: str) -> Optional[dict]:
     with session() as s:
         r = s.get(Run, run_id)

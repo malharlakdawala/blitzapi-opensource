@@ -172,15 +172,19 @@ class JobManager:
         if status in ("done", "error", "cancelled"):
             return {"job_id": job_id, "status": status, "note": "already finished"}
         _CANCEL.add(job_id)
-        # reflect "cancelling" immediately (single worker: same-process meta) so the UI updates now
         meta = _REGISTRY.get(job_id)
         if meta is not None:
+            # live in THIS process: flag it; the run loop finalizes it between chunks
             meta["status"] = "cancelling"
             try:
                 self._save(job_id)
             except Exception:  # noqa: BLE001
                 pass
-        return {"job_id": job_id, "status": "cancelling"}
+            return {"job_id": job_id, "status": "cancelling"}
+        # not running here (zombie: its process died on a restart) — no loop will pick up the flag,
+        # so write the terminal state directly.
+        db.run_mark(job_id, "cancelled", "stopped (no active task — server had restarted)")
+        return {"job_id": job_id, "status": "cancelled"}
 
     def list(self) -> list[dict]:
         from . import db
