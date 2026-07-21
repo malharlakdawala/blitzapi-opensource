@@ -24,6 +24,7 @@ export default function App() {
   const [f, setF] = useState(empty);
   const [enums, setEnums] = useState(null);
   const [goal, setGoal] = useState(100);
+  const [maxPerCompany, setMaxPerCompany] = useState(0);   // 0 = unlimited (no per-company cap)
   const [campaign, setCampaign] = useState("");
   const [client, setClient] = useState("");
   const [health, setHealth] = useState(null);
@@ -140,6 +141,7 @@ export default function App() {
     if (!spFallback.trim()) return setErr("Social proof (fallback) is required before running a pull.");
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
+      max_per_company: Number(maxPerCompany) || 0,
       client, client_blocklists: selBlk, enrich_colleagues: true,
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
     });
@@ -333,6 +335,7 @@ export default function App() {
           <div className="actions">
             <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+            <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/company</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = ∞" /></div>
             <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
           </div>
 
