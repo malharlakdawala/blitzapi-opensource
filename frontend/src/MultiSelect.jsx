@@ -45,6 +45,15 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
     if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
   };
+  // Auto-commit whatever's typed but not yet added when you leave the field, so a forgotten Enter
+  // doesn't silently drop the value — it becomes a chip (and gets validated) like everything else.
+  const commitPending = () => {
+    const t = q.trim();
+    if (!t) return;
+    if (/[\n,;]/.test(t)) return addMany(t);
+    const ex = opts.find((o) => o.label.toLowerCase() === t.toLowerCase());  // prefer an exact option
+    addMany(ex ? ex.value : t);
+  };
 
   return (
     <div className="ms" ref={boxRef}>
@@ -59,14 +68,15 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
         className="ms-input" value={q} placeholder={placeholder}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => { commitPending(); setOpen(false); }}
         onKeyDown={onKey}
         onPaste={onPaste}
       />
       {open && matches.length > 0 && (
         <div className="ms-menu">
           {matches.map((o) => (
-            <div key={o.value} className="ms-opt" onMouseDown={() => add(o.value)}>{o.label}</div>
+            <div key={o.value} className="ms-opt"
+              onMouseDown={(e) => { e.preventDefault(); add(o.value); }}>{o.label}</div>
           ))}
         </div>
       )}
