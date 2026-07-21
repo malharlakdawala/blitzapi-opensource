@@ -22,6 +22,21 @@ function Sec({ title, note, children, open = false }) {
   );
 }
 
+const TABS = [
+  { id: "people", label: "People" },
+  { id: "companies", label: "Companies" },
+  { id: "staff", label: "Company Staff" },
+  { id: "waterfall", label: "Waterfall ICP" },
+  { id: "lookups", label: "Lookups" },
+  { id: "pulls", label: "Pulls" },
+];
+const COMING = {
+  companies: "Search companies directly by industry, size, keywords, HQ and type.",
+  staff: "Find people at a specific company (employee finder).",
+  waterfall: "Tiered decision-maker cascade across a company list (Waterfall ICP).",
+  lookups: "One-off enrichment — a LinkedIn URL or domain → company / email details.",
+};
+
 const num = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
 
 const empty = {
@@ -49,6 +64,7 @@ export default function App() {
   const [tam, setTam] = useState(null);
   const [busy, setBusy] = useState("");
   const [job, setJob] = useState(null);
+  const [tab, setTab] = useState("people");
   const [indWarn, setIndWarn] = useState([]);   // industry values that won't map to Blitz (live)
   const [runs, setRuns] = useState([]);
   const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
@@ -291,8 +307,14 @@ export default function App() {
         </div>
       </header>
 
+      <nav className="tabbar">
+        {TABS.map((t) => (
+          <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </nav>
+
       <div className="body">
-        <aside className="filters">
+        {tab === "people" && <aside className="filters">
           <div className="presetbar">
             <select value="" onChange={(e) => e.target.value && loadPreset(e.target.value)}>
               <option value="">📁 Load preset…</option>
@@ -432,9 +454,10 @@ export default function App() {
             ))}</div>
             {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact) and dropped before spending credits.</div>}
           </Sec>
-        </aside>
+        </aside>}
 
-        <main>
+        <main className={tab === "people" ? "" : "full"}>
+          {tab === "people" && (<>
           {(filterIssues.length > 0 || _postFetch.length > 0) && (
             <div className="card">
               <div className="jobhdr">🔎 Filter check <span className="hint">review before Check TAM so the count reflects every filter</span></div>
@@ -529,8 +552,18 @@ export default function App() {
           )}
 
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
+          </>)}
 
-          {runs.length > 0 && (
+          {COMING[tab] && (
+            <div className="empty comingsoon">
+              <div className="csbig">{TABS.find((t) => t.id === tab)?.label}</div>
+              <div>{COMING[tab]}</div>
+              <div className="cstag">coming soon</div>
+            </div>
+          )}
+          {tab === "pulls" && runs.length === 0 && <div className="empty">No pulls yet — run one from the <b>People</b> tab.</div>}
+
+          {(tab === "people" || tab === "pulls") && runs.length > 0 && (
             <div className="card">
               <div className="jobhdr">Recent runs <span className="hint">latest {runs.length}</span></div>
               <table>
