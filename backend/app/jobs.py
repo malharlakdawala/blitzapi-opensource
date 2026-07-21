@@ -258,7 +258,8 @@ class JobManager:
         async with _HEAVY_LOCK:
             try:
                 meta["status"] = "running"
-                blk = BlocklistFilter(cfg.client_blocklists)   # domain-level, from selected client tab(s)
+                # reads the blocklist Google Sheet (blocking gspread) -> thread so it can't stall health checks
+                blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
                 used = load_used(cfg.client) if cfg.client else {}
                 meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
                                              "blocklist_domains": blk.size})
@@ -286,7 +287,9 @@ class JobManager:
 
                 # ONE append-capable output object, reused across every chunk (progressive delivery).
                 # On resume, DON'T wipe the sheet — keep the rows already delivered, keep appending.
-                out = make_output(job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}", resume=resuming)
+                # make_output opens the sheet (+ wipes tabs on a fresh run) via blocking gspread -> thread.
+                out = await asyncio.to_thread(
+                    make_output, job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}", resuming)
                 meta["location"] = out.location
                 self._save(job_id)
 
@@ -310,12 +313,14 @@ class JobManager:
                         buckets = self._route(leads)
                         if cfg.enrich_colleagues:
                             await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
+                        # gspread writes are SYNCHRONOUS and can take >5s — run them in a thread so
+                        # the single event loop stays free to answer Render's 5s health check.
                         for tab, rows in buckets.items():
                             if rows:
-                                out.write_tab(tab, [lead_to_row(l) for l in rows])
+                                await asyncio.to_thread(out.write_tab, tab, [lead_to_row(l) for l in rows])
                                 state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
                         if leads:
-                            out.write_tab("Raw_Leads", [lead_to_row(l) for l in leads])
+                            await asyncio.to_thread(out.write_tab, "Raw_Leads", [lead_to_row(l) for l in leads])
                             state["counts"]["Raw_Leads"] = state["counts"].get("Raw_Leads", 0) + len(leads)
                         state["delivered"] = state["counts"].get("ICP_Passed_With_Email", 0)
                         state["chunk"] += 1
@@ -329,16 +334,16 @@ class JobManager:
                         meta["collected"] = state["collected"]
                         meta["delivered"] = state["delivered"]
                         meta["summary"] = self._run_summary(job_id, cfg, state, "IN PROGRESS")
-                        out.write_run_status(meta["summary"])       # live funnel in the sheet
+                        await asyncio.to_thread(out.write_run_status, meta["summary"])   # live funnel
                         self._save(job_id)
 
                 # seed any standard tab that never received rows (so every tab exists with a header)
                 for tab in ("ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
                             "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
                     if tab not in state["counts"]:
-                        out.write_tab(tab, [])
+                        await asyncio.to_thread(out.write_tab, tab, [])
                 summary = self._run_summary(job_id, cfg, state, "CANCELLED" if cancelled else "COMPLETE")
-                out.write_run_status(summary)
+                await asyncio.to_thread(out.write_run_status, summary)
                 state["done"] = True
                 self._save_state(job_id, state)
                 meta["counts"] = state["counts"]
