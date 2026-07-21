@@ -94,3 +94,31 @@ th { color: var(--grey); font-size: 11px; text-transform: uppercase; }
 .loc { margin-top: 10px; font-size: 12px; color: var(--grey); word-break: break-all; }
 .loc a { color: var(--accent); font-weight: 600; }
 code { background: var(--light); padding: 1px 6px; border-radius: 4px; }
+
+/* ---- collapsible filter sections (Brent GUI #1) ---- */
+.sec { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: #fff; }
+.sec > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; font-size: 13px; color: var(--navy);
+  list-style: none; display: flex; align-items: center; gap: 8px; user-select: none; }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::before { content: "\25B8"; color: var(--grey); font-size: 11px; }
+.sec[open] > summary::before { content: "\25BE"; }
+.sec .secbody { padding: 2px 12px 12px; }
+.secnote { font-weight: 400; font-size: 11px; color: var(--grey); margin-left: auto;
+  background: var(--light); border-radius: 4px; padding: 1px 6px; }
+
+/* ---- presets bar (Brent GUI #4) ---- */
+.presetbar { display: flex; gap: 6px; margin-bottom: 12px; }
+.presetbar select { flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.presetbar input { width: 90px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+
+/* ---- pull panel, separated from preview (Brent GUI #3) ---- */
+.pullpanel { border: 1px solid var(--border); }
+.pullhdr { font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pullrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.step { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #fff;
+  background: var(--grey); border-radius: 4px; padding: 2px 6px; font-weight: 700; }
+
+/* ---- industry match / warnings (fix #1) ---- */
+.warn { background: #fff3cd; color: #8a5a00; border: 1px solid #ffe08a; border-radius: 6px;
+  padding: 8px 10px; margin: 8px 0; font-size: 13px; }
+.okmsg { color: var(--green); font-size: 12px; margin: 4px 0; }

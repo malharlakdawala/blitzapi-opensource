@@ -135,3 +135,6 @@ class Preset(BaseModel):
 class CountResult(BaseModel):
     total_results: int
     sample: list[dict] = Field(default_factory=list)
+    # industry-filter transparency (Brent: a mistyped industry must never be silently dropped)
+    industries_matched: list[str] = Field(default_factory=list)
+    industries_unmatched: list[str] = Field(default_factory=list)

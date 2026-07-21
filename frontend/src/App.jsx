@@ -236,6 +236,14 @@ export default function App() {
   const numF = (k, ph) => (
     <input type="number" className="num" placeholder={ph} value={f[k]} onChange={(e) => set(k, e.target.value)} />
   );
+  // Collapsible filter section (native <details> — collapsed by default unless open) so the sidebar
+  // shows only what you're working on (Brent's #1 GUI ask).
+  const Sec = ({ title, note, children, open = false }) => (
+    <details className="sec" open={open}>
+      <summary>{title}{note ? <span className="secnote">{note}</span> : null}</summary>
+      <div className="secbody">{children}</div>
+    </details>
+  );
 
   return (
     <div className="app">
@@ -250,140 +258,142 @@ export default function App() {
 
       <div className="body">
         <aside className="filters">
-          <h3>Person</h3>
-          <label>Job titles (include)</label>
-          <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type a title, Enter to add. [brackets]=exact" />
-          <div className="hint">One title per chip — type each and press <b>Enter</b> (commas don’t split). e.g. <code>CEO</code> ⏎ <code>CFO</code> ⏎ <code>CMO</code> ⏎. Wrap in <code>[brackets]</code> for an exact match (<code>[CEO]</code>). Multiple = matches any.</div>
-          <label>Job titles (exclude)</label>
-          <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="assistant, deputy…" />
-          <label>Countries</label>
-          <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
-          <label>Cities <span className="pf">post-fetch</span></label>
-          <MultiSelect options={[]} value={f.cities} onChange={(v) => set("cities", v)} placeholder="Amsterdam…" />
-          <label>Seniority</label>
-          <Chips options={enums?.job_levels} sel={f.job_levels} onT={(o) => set("job_levels", toggle(f.job_levels, o))} />
-          <label>Function</label>
-          <Chips options={enums?.job_functions} sel={f.job_functions} onT={(o) => set("job_functions", toggle(f.job_functions, o))} />
-
-          <h3>Company</h3>
-          <label>Industries <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
-          <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search industry (SaaS, fintech…)" />
-          <label>Employee size</label>
-          <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
-          <label>Company type</label>
-          <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
-          <label>Keywords</label>
-          <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
-          <label>Company website URLs {(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} companies</span>}</label>
-          <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
-          <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
-          {suggestions.length > 0 && (
-            <div className="sugbox">
-              <div className="sughdr">Confirm likely matches <span className="hint">by company name (no exact domain on file)</span></div>
-              {suggestions.map((s) => (
-                <label key={s.domain} className="sugrow">
-                  <input type="checkbox" checked={!rejectedSug.includes(s.domain)}
-                    onChange={(e) => setRejectedSug(e.target.checked ? rejectedSug.filter((d) => d !== s.domain) : [...rejectedSug, s.domain])} />
-                  <span><b>{s.domain}</b> → {s.company_name}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          {unresolved.length > 0 && (
-            <p className="muted">Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</p>
-          )}
-          <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
-
-          <h3>🎯 Campaign &amp; enrichment <span className="req">required</span></h3>
-          <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything classified “Fallback”</span></label>
-          <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
-          <label>Social proof per industry <span className="hint">use the SAME labels: Label = proof, one per line</span></label>
-          <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />
-          <label>Social proof fallback <span className="req">*</span></label>
-          <input placeholder="used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
-
-          <button className="advtoggle" onClick={() => setAdv(!adv)}>{adv ? "▾" : "▸"} ⚙ Advanced filters (every Blitz field)</button>
-          {adv && (
-            <div className="advbox">
-              <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match ([brackets])</label>
-              <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
-              <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
-              <label>Countries — exclude</label>
-              <MultiSelect options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
-              <label>Continents</label>
-              <Chips options={enums?.continents} sel={f.continents} onT={(o) => set("continents", toggle(f.continents, o))} />
-              <label>Sales regions</label>
-              <Chips options={enums?.sales_regions} sel={f.sales_regions} onT={(o) => set("sales_regions", toggle(f.sales_regions, o))} />
-
-              <label>Industries — exclude</label>
-              <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
-              <label>Keywords — exclude <span className="pf">post-fetch</span></label>
-              <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="crypto, gambling…" />
-              <label>Company name — include</label>
-              <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
-              <label>Company name — exclude</label>
-              <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="…" />
-              <label>Company type — exclude</label>
-              <Chips options={enums?.company_types} sel={f.company_types_exclude} onT={(o) => set("company_types_exclude", toggle(f.company_types_exclude, o))} />
-              <label>Exact employee count</label>
-              <div className="row">{numF("emp_min", "min")}{numF("emp_max", "max")}</div>
-              <label>Founded year</label>
-              <div className="row">{numF("founded_min", "from")}{numF("founded_max", "to")}</div>
-              <label>Min company LinkedIn followers</label>{numF("min_followers", "e.g. 1000")}
-              <label>Website traffic (company)</label>
-              <select value={f.web_traffic_tier} onChange={(e) => set("web_traffic_tier", e.target.value)}>
-                <option value="">Any</option>
-                <option value="low">Low (under 50k/mo)</option>
-                <option value="medium">Medium (50k–500k/mo)</option>
-                <option value="high">High (over 500k/mo)</option>
-              </select>
-              <label>Company LinkedIn URLs (direct)</label>
-              <textarea rows={2} placeholder="https://linkedin.com/company/acme" value={f.company_urls} onChange={(e) => set("company_urls", e.target.value)} />
-
-              <h3 className="sub">Company HQ location</h3>
-              <label>HQ countries</label>
-              <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
-              <label>HQ cities</label>
-              <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
-              <label>HQ sales regions</label>
-              <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
-              <label>HQ continents</label>
-              <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
-            </div>
-          )}
-
-          <h3>🚫 Blocklist {selBlk.length > 0 && <span className="hint">{selBlk.length} selected</span>}</h3>
-          {!blk.configured && <div className="muted">Add the Google service account (and share the blocklist sheet with it) to load client blocklist tabs.</div>}
-          {blk.configured && blk.tabs.length === 0 && <div className="muted">No client tabs found in the blocklist sheet.</div>}
-          <div className="chips">{blk.tabs.map((t) => (
-            <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
-          ))}</div>
-          {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact, from each tab's Clean Domain) and dropped before spending credits. Email-level rows are ignored here.</div>}
-
-          <h3>Presets</h3>
-          <div className="row">
-            <select onChange={(e) => loadPreset(e.target.value)}>
-              <option value="">— load preset —</option>
+          <div className="presetbar">
+            <select value="" onChange={(e) => e.target.value && loadPreset(e.target.value)}>
+              <option value="">📁 Load preset…</option>
               {presets.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
-          </div>
-          <div className="row">
-            <input placeholder="preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+            <input placeholder="save as…" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
             <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
           </div>
+
+          <Sec title="Job titles" open={true}>
+            <label>Include</label>
+            <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Paste a list (commas or new lines) — or type + Enter" />
+            <div className="hint">Paste your whole list — <b>commas or one-per-line</b> — and it splits into chips. Wrap a title in <code>[brackets]</code> for an exact match.</div>
+            <label>Exclude</label>
+            <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="Paste or type titles to exclude" />
+            <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match ([brackets])</label>
+            <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
+          </Sec>
+
+          <Sec title="Seniority &amp; function">
+            <label>Seniority</label>
+            <Chips options={enums?.job_levels} sel={f.job_levels} onT={(o) => set("job_levels", toggle(f.job_levels, o))} />
+            <label>Function</label>
+            <Chips options={enums?.job_functions} sel={f.job_functions} onT={(o) => set("job_functions", toggle(f.job_functions, o))} />
+          </Sec>
+
+          <Sec title="Person location">
+            <label>Countries</label>
+            <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
+            <label>Countries — exclude</label>
+            <MultiSelect options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
+            <label>Cities <span className="pf">post-fetch</span></label>
+            <MultiSelect options={[]} value={f.cities} onChange={(v) => set("cities", v)} placeholder="Amsterdam…" />
+            <label>Continents</label>
+            <Chips options={enums?.continents} sel={f.continents} onT={(o) => set("continents", toggle(f.continents, o))} />
+            <label>Sales regions</label>
+            <Chips options={enums?.sales_regions} sel={f.sales_regions} onT={(o) => set("sales_regions", toggle(f.sales_regions, o))} />
+            <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
+          </Sec>
+
+          <Sec title="Company size">
+            <label>Preset buckets</label>
+            <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
+            <label>Exact range <span className="hint">recommended — e.g. 10 to 200</span></label>
+            <div className="row">{numF("emp_min", "min e.g. 10")}{numF("emp_max", "max e.g. 200")}</div>
+          </Sec>
+
+          <Sec title="Industry">
+            <label>Include <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
+            <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
+            <label>Exclude</label>
+            <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
+            <div className="hint">Pick from the list so each maps to Blitz exactly. After <b>Check TAM</b>, any unrecognized value is flagged — never silently dropped.</div>
+          </Sec>
+
+          <Sec title="Company details">
+            <label>Keywords</label>
+            <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
+            <label>Keywords — exclude <span className="pf">post-fetch</span></label>
+            <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="crypto, gambling…" />
+            <label>Company name — include</label>
+            <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
+            <label>Company name — exclude</label>
+            <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="…" />
+            <label>Company type</label>
+            <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
+            <label>Company type — exclude</label>
+            <Chips options={enums?.company_types} sel={f.company_types_exclude} onT={(o) => set("company_types_exclude", toggle(f.company_types_exclude, o))} />
+            <label>Founded year</label>
+            <div className="row">{numF("founded_min", "from")}{numF("founded_max", "to")}</div>
+            <label>Min company LinkedIn followers</label>{numF("min_followers", "e.g. 1000")}
+            <label>Website traffic (company)</label>
+            <select value={f.web_traffic_tier} onChange={(e) => set("web_traffic_tier", e.target.value)}>
+              <option value="">Any</option>
+              <option value="low">Low (under 50k/mo)</option>
+              <option value="medium">Medium (50k–500k/mo)</option>
+              <option value="high">High (over 500k/mo)</option>
+            </select>
+            <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
+          </Sec>
+
+          <Sec title="Company website / URLs">
+            <label>Company website URLs {(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} companies</span>}</label>
+            <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
+            <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
+            {suggestions.length > 0 && (
+              <div className="sugbox">
+                <div className="sughdr">Confirm likely matches <span className="hint">by company name (no exact domain on file)</span></div>
+                {suggestions.map((s) => (
+                  <label key={s.domain} className="sugrow">
+                    <input type="checkbox" checked={!rejectedSug.includes(s.domain)}
+                      onChange={(e) => setRejectedSug(e.target.checked ? rejectedSug.filter((d) => d !== s.domain) : [...rejectedSug, s.domain])} />
+                    <span><b>{s.domain}</b> → {s.company_name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {unresolved.length > 0 && (<p className="muted">Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</p>)}
+            <label>Company LinkedIn URLs (direct)</label>
+            <textarea rows={2} placeholder="https://linkedin.com/company/acme" value={f.company_urls} onChange={(e) => set("company_urls", e.target.value)} />
+          </Sec>
+
+          <Sec title="Company HQ location">
+            <label>HQ countries</label>
+            <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+            <label>HQ cities</label>
+            <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
+            <label>HQ sales regions</label>
+            <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
+            <label>HQ continents</label>
+            <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
+          </Sec>
+
+          <Sec title="🎯 Campaign &amp; enrichment" note="required" open={true}>
+            <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything “Fallback”</span></label>
+            <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
+            <label>Social proof per industry <span className="hint">Label = proof, one per line</span></label>
+            <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />
+            <label>Social proof fallback <span className="req">*</span></label>
+            <input placeholder="used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
+          </Sec>
+
+          <Sec title="🚫 Blocklist" note={selBlk.length > 0 ? `${selBlk.length} selected` : ""}>
+            {!blk.configured && <div className="muted">Add the Google service account (and share the blocklist sheet with it) to load client blocklist tabs.</div>}
+            {blk.configured && blk.tabs.length === 0 && <div className="muted">No client tabs found in the blocklist sheet.</div>}
+            <div className="chips">{blk.tabs.map((t) => (
+              <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
+            ))}</div>
+            {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact) and dropped before spending credits.</div>}
+          </Sec>
         </aside>
 
         <main>
           <div className="actions">
-            <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
-            <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
-            <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/company</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = ∞" /></div>
-            <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
-            {job && ["queued", "running", "cancelling"].includes(job.status) && (
-              <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
-                {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
-              </button>
-            )}
+            <span className="step">Step 1 — preview</span>
+            <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
@@ -397,6 +407,12 @@ export default function App() {
           {tam && (
             <div className="card">
               <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
+              {tam.industries_unmatched?.length > 0 && (
+                <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so they were <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown so they map to Blitz (otherwise the count is inflated).</div>
+              )}
+              {tam.industries_matched?.length > 0 && (
+                <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
+              )}
               {tam.sample.length > 0 ? (
                 <table><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Country</th><th>ICP</th></tr></thead>
                   <tbody>{tam.sample.map((s, i) => (
@@ -406,6 +422,20 @@ export default function App() {
               ) : <div className="muted">No sample rows (0 matches or filters too narrow).</div>}
             </div>
           )}
+
+          <div className="card pullpanel">
+            <div className="pullhdr"><span className="step">Step 2 — pull</span> 🚀 Pull leads <span className="hint">spends credits — check the audience above first</span></div>
+            <div className="pullrow">
+              <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+              <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/company</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = ∞" /></div>
+              <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "Run pull"}</button>
+              {job && ["queued", "running", "cancelling"].includes(job.status) && (
+                <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
+                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
+                </button>
+              )}
+            </div>
+          </div>
 
           {job && (
             <div className="card">

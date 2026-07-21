@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from ..blitz import BlitzClient
 from ..icp import score
+from ..industries import resolve as resolve_industries
 from ..models import CountResult, SearchFilter
 
 router = APIRouter(prefix="/api", tags=["search"])
@@ -39,7 +40,13 @@ async def count(filters: SearchFilter) -> CountResult:
         v = _lead_view(r)
         res = score(lead_title=v["title"] or "", lead_country=v["country"], filters=filters)
         sample.append({**v, "icp_check": res.check_cell, "icp_status": res.status.value})
-    return CountResult(total_results=total, sample=sample)
+    # Report which industry values actually mapped to Blitz's enum vs were dropped, so a mistyped/
+    # unknown industry is visible instead of silently voiding the filter (and inflating the count).
+    inc_m, inc_u = resolve_industries(filters.company.industries)
+    exc_m, exc_u = resolve_industries(filters.company.industries_exclude)
+    return CountResult(total_results=total, sample=sample,
+                       industries_matched=inc_m + exc_m,
+                       industries_unmatched=inc_u + exc_u)
 
 
 @router.post("/search")

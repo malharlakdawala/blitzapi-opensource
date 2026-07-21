@@ -22,13 +22,28 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   const remove = (v) => onChange(value.filter((x) => x !== v));
   const labelOf = (v) => (opts.find((o) => o.value === v)?.label ?? v);
 
-  // allow free-typed value on Enter (for titles etc. where options are only hints)
+  // Split a blob into chips on commas / newlines / semicolons and add all (deduped). Lets you paste
+  // a whole title/industry list at once, or type "CEO, CFO, CMO" and hit Enter.
+  const addMany = (text) => {
+    const parts = String(text).split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    const merged = [...value];
+    for (const p of parts) if (!merged.includes(p)) merged.push(p);
+    onChange(merged);
+    setQ("");
+  };
+
   const onKey = (e) => {
     if (e.key === "Enter" && q.trim()) {
       e.preventDefault();
+      if (/[\n,;]/.test(q)) return addMany(q);           // typed a separated list -> split into chips
       const exact = matches[0];
-      add(exact ? exact.value : q.trim());
+      add(exact ? exact.value : q.trim());               // else pick the matching option, or the raw value
     }
+  };
+  const onPaste = (e) => {
+    const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+    if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
   };
 
   return (
@@ -46,6 +61,7 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={onKey}
+        onPaste={onPaste}
       />
       {open && matches.length > 0 && (
         <div className="ms-menu">
