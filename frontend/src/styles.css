@@ -220,3 +220,14 @@ header { background: linear-gradient(90deg, #0d1119 0%, #121b2e 100%);
 .pcstop { width: 100%; margin-top: 10px; padding: 12px; }
 .pchint { font-size: 11px; color: var(--muted); margin-top: 10px; text-align: center;
   border: 1px dashed var(--border2); border-radius: 8px; padding: 12px 10px; }
+
+/* ---- top-right action toolbar (Check TAM + Run pull stacked, like Brent's Export CSV area) ---- */
+.toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.toolbar-title { font-size: 16px; font-weight: 700; color: var(--text); }
+.toolbar-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.tbrow { display: flex; gap: 10px; margin-bottom: 2px; }
+.tbrow .goal { flex-direction: column; align-items: flex-start; gap: 3px; }
+.tbrow .goal label { font-size: 11px; }
+.tbrow .goal input { width: 82px; }
+.tbbtn { min-width: 176px; text-align: center; }

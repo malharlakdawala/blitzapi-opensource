@@ -472,10 +472,25 @@ export default function App() {
           {filterIssues.length === 0 && _postFetch.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
             <div className="okmsg" style={{ marginBottom: 12 }}>✓ Filters validated — every enum-bound filter maps to Blitz.</div>
           )}
-          <div className="actions">
-            <span className="step">Step 1 — preview</span>
-            <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
-            {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) above</span>}
+          <div className="toolbar">
+            <div>
+              <div className="toolbar-title">People search</div>
+              <div className="hint" style={{ marginLeft: 0 }}>Set filters → Check TAM → Run pull</div>
+            </div>
+            <div className="toolbar-actions">
+              <div className="tbrow">
+                <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+                <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
+              </div>
+              <button className="primary tbbtn" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
+              <button className="run tbbtn" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+              {job && ["queued", "running", "cancelling"].includes(job.status) && (
+                <button className="stop tbbtn" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
+                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop run"}
+                </button>
+              )}
+              {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
+            </div>
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
@@ -578,27 +593,6 @@ export default function App() {
             </div>
           )}
         </main>
-
-        {tab === "people" && (
-          <aside className="pullcol">
-            <div className="pullcol-inner">
-              <div className="pullhdr"><span className="step">Step 2</span> 🚀 Pull leads</div>
-              <div className="hint" style={{ marginLeft: 0 }}>Final step — check the audience first, then pull. Spends credits.</div>
-              <label className="pclabel">Leads</label>
-              <input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} />
-              <label className="pclabel" title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max per company</label>
-              <input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = unlimited" />
-              <button className="run pcrun" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
-              {job && ["queued", "running", "cancelling"].includes(job.status) ? (
-                <button className="stop pcstop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
-                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop run"}
-                </button>
-              ) : (
-                <div className="pchint">Stop appears here while a pull is running.</div>
-              )}
-            </div>
-          </aside>
-        )}
       </div>
     </div>
   );
