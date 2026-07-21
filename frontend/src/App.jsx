@@ -505,19 +505,6 @@ export default function App() {
             </div>
           )}
 
-          <div className="card pullpanel">
-            <div className="pullhdr"><span className="step">Step 2 — pull</span> 🚀 Pull leads <span className="hint">spends credits — check the audience above first</span></div>
-            <div className="pullrow">
-              <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
-              <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/company</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = ∞" /></div>
-              <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "Run pull"}</button>
-              {job && ["queued", "running", "cancelling"].includes(job.status) && (
-                <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
-                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
-                </button>
-              )}
-            </div>
-          </div>
 
           {job && (
             <div className="card">
@@ -563,7 +550,7 @@ export default function App() {
           )}
           {tab === "pulls" && runs.length === 0 && <div className="empty">No pulls yet — run one from the <b>People</b> tab.</div>}
 
-          {(tab === "people" || tab === "pulls") && runs.length > 0 && (
+          {tab === "pulls" && runs.length > 0 && (
             <div className="card">
               <div className="jobhdr">Recent runs <span className="hint">latest {runs.length}</span></div>
               <table>
@@ -591,6 +578,27 @@ export default function App() {
             </div>
           )}
         </main>
+
+        {tab === "people" && (
+          <aside className="pullcol">
+            <div className="pullcol-inner">
+              <div className="pullhdr"><span className="step">Step 2</span> 🚀 Pull leads</div>
+              <div className="hint" style={{ marginLeft: 0 }}>Final step — check the audience first, then pull. Spends credits.</div>
+              <label className="pclabel">Leads</label>
+              <input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} />
+              <label className="pclabel" title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max per company</label>
+              <input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="0 = unlimited" />
+              <button className="run pcrun" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+              {job && ["queued", "running", "cancelling"].includes(job.status) ? (
+                <button className="stop pcstop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
+                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop run"}
+                </button>
+              ) : (
+                <div className="pchint">Stop appears here while a pull is running.</div>
+              )}
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
