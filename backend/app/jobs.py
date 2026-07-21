@@ -191,6 +191,32 @@ class JobManager:
         st = self._load_state(job_id)
         return bool(st and not st.get("done"))
 
+    def _relaunch(self, job_id: str, rec: dict) -> None:
+        """Rebuild the in-memory meta from a DB record and start run() (which resumes from checkpoint)."""
+        import asyncio
+        _REGISTRY[job_id] = {
+            "id": job_id, "status": "running", "phase": rec.get("phase") or "collect",
+            "goal": rec.get("goal"), "collected": rec.get("collected", 0),
+            "processed": rec.get("processed", 0), "counts": rec.get("counts") or {},
+            "location": rec.get("location", ""), "error": "", "config": rec.get("config") or {},
+            "summary": rec.get("summary") or {},
+        }
+        asyncio.create_task(self.run(job_id))
+
+    async def resume(self, job_id: str) -> dict:
+        """On-demand resume of an interrupted/errored run from its checkpoint (no redeploy needed)."""
+        from . import db
+        live = _REGISTRY.get(job_id)
+        if live and live.get("status") in ("running", "cancelling"):
+            return {"job_id": job_id, "status": "already running"}
+        rec = db.run_rec(job_id)
+        if not rec:
+            return {"job_id": job_id, "status": "not found"}
+        if not (self.can_resume(job_id) and rec.get("config")):
+            return {"job_id": job_id, "status": "no checkpoint to resume"}
+        self._relaunch(job_id, rec)
+        return {"job_id": job_id, "status": "resuming"}
+
     async def resume_pending(self) -> int:
         """Startup: relaunch runs that were mid-flight AND still have a checkpoint (persistent disk);
         cancel the ones with no checkpoint. Returns how many were resumed. Called from app startup."""
@@ -204,14 +230,7 @@ class JobManager:
         for rec in pending:
             jid = rec["id"]
             if self.can_resume(jid) and rec.get("config"):
-                _REGISTRY[jid] = {
-                    "id": jid, "status": "running", "phase": rec.get("phase") or "collect",
-                    "goal": rec.get("goal"), "collected": rec.get("collected", 0),
-                    "processed": rec.get("processed", 0), "counts": rec.get("counts") or {},
-                    "location": rec.get("location", ""), "error": "", "config": rec.get("config") or {},
-                    "summary": rec.get("summary") or {},
-                }
-                asyncio.create_task(self.run(jid))     # fire-and-forget; run() resumes from checkpoint
+                self._relaunch(jid, rec)               # rebuild meta + run() resumes from checkpoint
                 resumed += 1
             else:
                 db.run_mark(jid, "cancelled", "interrupted by a server restart (no checkpoint to resume)")
@@ -334,7 +353,12 @@ class JobManager:
                         meta["collected"] = state["collected"]
                         meta["delivered"] = state["delivered"]
                         meta["summary"] = self._run_summary(job_id, cfg, state, "IN PROGRESS")
-                        await asyncio.to_thread(out.write_run_status, meta["summary"])   # live funnel
+                        # write the live-funnel tab at most every ~45s (it's clear+update+append = 3
+                        # Google writes) — cuts write volume that was tripping Sheets' 503 throttle.
+                        now = time.time()
+                        if now - meta.get("_status_ts", 0) > 45:
+                            meta["_status_ts"] = now
+                            await asyncio.to_thread(out.write_run_status, meta["summary"])
                         self._save(job_id)
 
                 # seed any standard tab that never received rows (so every tab exists with a header)

@@ -249,6 +249,17 @@ def reconcile_stale_runs() -> int:
     return healed
 
 
+def run_rec(run_id: str) -> Optional[dict]:
+    """Full record incl. config — used to rebuild a run's in-memory state for on-demand resume."""
+    with session() as s:
+        r = s.get(Run, run_id)
+        if not r:
+            return None
+        return {"id": r.id, "config": r.config or {}, "goal": r.goal, "phase": r.phase,
+                "collected": r.collected, "processed": r.processed, "counts": r.counts or {},
+                "summary": r.summary or {}, "location": r.location, "status": r.status}
+
+
 def run_get(run_id: str) -> Optional[dict]:
     with session() as s:
         r = s.get(Run, run_id)

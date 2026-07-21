@@ -77,7 +77,8 @@ def _gs_retry(fn, *args, **kwargs):
     Each write is a single API call, so a retry can't double-write (a failed call wrote nothing)."""
     import time as _t
     last = None
-    for attempt in range(6):
+    tries = 9
+    for attempt in range(tries):
         try:
             return fn(*args, **kwargs)
         except Exception as e:  # noqa: BLE001 — gspread.exceptions.APIError and friends
@@ -85,9 +86,9 @@ def _gs_retry(fn, *args, **kwargs):
             code = getattr(getattr(e, "response", None), "status_code", None)
             is_api_error = "APIError" in type(e).__name__
             transient = code in (429, 500, 502, 503, 504) or (is_api_error and code is None)
-            if not transient or attempt == 5:
+            if not transient or attempt == tries - 1:
                 raise
-            _t.sleep(min(1.5 * (2 ** attempt), 20))     # 1.5,3,6,12,20,20s
+            _t.sleep(min(1.5 * (2 ** attempt), 30))     # 1.5,3,6,12,24,30,30,30 -> ~2min ride-out
     raise last  # pragma: no cover
 
 

@@ -38,6 +38,14 @@ async def cancel_job(job_id: str) -> dict:
     return manager.cancel(job_id)
 
 
+@router.post("/{job_id}/resume")
+async def resume_job(job_id: str) -> dict:
+    """Resume an interrupted/errored run from its checkpoint (no redeploy needed)."""
+    if manager.get(job_id) is None:
+        raise HTTPException(404, "job not found")
+    return await manager.resume(job_id)
+
+
 @router.get("")
 async def list_jobs() -> dict:
     return {"jobs": manager.list()}
