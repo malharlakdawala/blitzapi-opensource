@@ -106,7 +106,13 @@ export default function App() {
         names: f.names, names_exclude: f.names_exclude,
         types: f.company_types, types_exclude: f.company_types_exclude,
         web_traffic_tier: f.web_traffic_tier, min_followers: num(f.min_followers),
-        linkedin_urls: [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...splitList(f.company_urls)],
+        // Domain/company mode ONLY when the domain or company-URL boxes are actually populated.
+        // Resolved companies live in React state and used to attach to EVERY run even after the box
+        // was cleared — silently turning a title search into a whole-company staff pull. Gate on
+        // active input so a leftover resolve can't hijack a titles+countries search.
+        linkedin_urls: (splitList(f.domains).length || splitList(f.company_urls).length)
+          ? [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...splitList(f.company_urls)]
+          : [],
         hq_countries: f.hq_countries, hq_cities: f.hq_cities,
         hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
       },
@@ -351,6 +357,11 @@ export default function App() {
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
+          {(splitList(f.domains).length || splitList(f.company_urls).length) > 0 && (
+            <div className="err" style={{ background: "#fff5e0", color: "#8a5a00" }}>
+              🏢 Company mode: this pull targets the {resolvedUrls.length + acceptedSug.length + splitList(f.company_urls).length} company/companies from the domain boxes and pulls their staff — your title filter is a light post-filter here. Clear the “Company website URLs” box to search by titles across all companies instead.
+            </div>
+          )}
           {err && <div className="err">{err}</div>}
 
           {tam && (
