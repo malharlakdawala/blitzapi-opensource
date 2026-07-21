@@ -5,6 +5,23 @@ import MultiSelect from "./MultiSelect.jsx";
 const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
+// Collapsible filter section — MODULE-LEVEL (not inside App) with its own open state, so a re-render
+// (e.g. adding a chip) can't remount it and snap it shut. Body stays mounted (hidden) so the
+// MultiSelect inside keeps its typed text + selections. Brent GUI #1.
+function Sec({ title, note, children, open = false }) {
+  const [isOpen, setIsOpen] = useState(open);
+  return (
+    <div className={"sec" + (isOpen ? " open" : "")}>
+      <button type="button" className="secsum" onClick={() => setIsOpen((v) => !v)}>
+        <span className="seccaret">▸</span>
+        <span className="sectitle">{title}</span>
+        {note ? <span className="secnote">{note}</span> : null}
+      </button>
+      <div className="secbody" hidden={!isOpen}>{children}</div>
+    </div>
+  );
+}
+
 const num = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
 
 const empty = {
@@ -235,14 +252,6 @@ export default function App() {
   );
   const numF = (k, ph) => (
     <input type="number" className="num" placeholder={ph} value={f[k]} onChange={(e) => set(k, e.target.value)} />
-  );
-  // Collapsible filter section (native <details> — collapsed by default unless open) so the sidebar
-  // shows only what you're working on (Brent's #1 GUI ask).
-  const Sec = ({ title, note, children, open = false }) => (
-    <details className="sec" open={open}>
-      <summary>{title}{note ? <span className="secnote">{note}</span> : null}</summary>
-      <div className="secbody">{children}</div>
-    </details>
   );
 
   return (

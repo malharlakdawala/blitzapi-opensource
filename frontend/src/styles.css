@@ -65,13 +65,13 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 
 /* ---- collapsible sections ---- */
 .sec { border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px; background: var(--panel2); overflow: hidden; }
-.sec > summary { cursor: pointer; padding: 10px 12px; font-weight: 600; font-size: 13px; color: var(--text);
-  list-style: none; display: flex; align-items: center; gap: 8px; user-select: none; }
-.sec > summary:hover { background: #151b27; }
-.sec > summary::-webkit-details-marker { display: none; }
-.sec > summary::before { content: "\25B8"; color: var(--muted); font-size: 10px; transition: transform .15s; }
-.sec[open] > summary::before { transform: rotate(90deg); }
-.sec[open] > summary { border-bottom: 1px solid var(--border); }
+.secsum { width: 100%; text-align: left; background: transparent; border: none; cursor: pointer;
+  padding: 10px 12px; font-weight: 600; font-size: 13px; color: var(--text);
+  display: flex; align-items: center; gap: 8px; user-select: none; }
+.secsum:hover { background: #151b27; }
+.seccaret { color: var(--muted); font-size: 10px; transition: transform .15s; display: inline-block; }
+.sec.open .seccaret { transform: rotate(90deg); }
+.sec.open .secsum { border-bottom: 1px solid var(--border); }
 .sec .secbody { padding: 4px 12px 14px; }
 .secnote { font-weight: 500; font-size: 10px; color: var(--muted); margin-left: auto;
   background: #1b2230; border-radius: 5px; padding: 2px 7px; }
