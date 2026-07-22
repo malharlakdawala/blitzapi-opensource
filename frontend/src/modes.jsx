@@ -68,15 +68,33 @@ const ExportBtns = ({ rows, cols, tab }) => rows.length > 0 && (
   </>
 );
 
+// Blitz returns remaining_credits as a number OR the string "unlimited" — never Number() it blindly.
+function fmtCredits(c) {
+  if (c == null) return null;
+  if (c === "unlimited" || c === "∞" || c === Infinity) return "∞";
+  const n = Number(c);
+  return Number.isFinite(n) ? n.toLocaleString() : String(c);
+}
+
 export function CreditsBadge() {
   const [a, setA] = useState(null);
-  useEffect(() => { api.account().then(setA).catch(() => {}); }, []);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.account().then((r) => alive && setA(r)).catch(() => alive && setA({ api_key_ok: false }));
+    load();
+    const t = setInterval(load, 60000); // keep the balance fresh after credit-spending actions
+    return () => { alive = false; clearInterval(t); };
+  }, []);
   if (!a) return null;
+  const ok = a.api_key_ok;
+  const credits = ok ? fmtCredits(a.credits) : null;
   return (
-    <>
-      {a.plan != null && <span className="badge">{a.plan || "Blitz"}{a.credits != null ? ` · ${Number(a.credits).toLocaleString()} credits` : ""}</span>}
-      <span className={`badge ${a.api_key_ok ? "" : "bad"}`}>API key {a.api_key_ok ? "✓" : "✗"}</span>
-    </>
+    <span className={`credits ${ok ? "ok" : "bad"}`}
+      title={ok ? `Blitz API connected${a.max_rps ? ` · ${a.max_rps} req/s` : ""}` : "Blitz API key invalid or missing"}>
+      <span className="credits-dot" />
+      <span className="credits-plan">{a.plan || "Blitz"}</span>
+      <span className="credits-val">{ok ? (credits != null ? `${credits} credits` : "connected") : "disconnected"}</span>
+    </span>
   );
 }
 

@@ -36,6 +36,26 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   padding: 4px 11px; border-radius: 20px; font-size: 12px; }
 .badge.bad { background: rgba(240,97,109,.15); color: #ffb3ba; border-color: rgba(240,97,109,.35); }
 
+/* Live credits pill (mirrors Brent's account badge, elevated) */
+.credits { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px;
+  border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  border: 1px solid rgba(34,197,94,.32); background: rgba(34,197,94,.10);
+  box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.credits.bad { border-color: rgba(240,97,109,.4); background: rgba(240,97,109,.12); }
+.credits-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: pulse-dot 2s infinite; flex: none; }
+.credits.bad .credits-dot { background: #f0616d; animation: none; box-shadow: none; }
+.credits-plan { color: #b9f6ca; text-transform: capitalize; letter-spacing: .01em; }
+.credits.bad .credits-plan { color: #ffb3ba; }
+.credits-val { color: var(--muted); font-weight: 500; padding-left: 8px;
+  border-left: 1px solid rgba(255,255,255,.12); }
+.credits.ok .credits-val { color: #e7f7ec; }
+@keyframes pulse-dot {
+  0%   { box-shadow: 0 0 0 0 rgba(34,197,94,.55); }
+  70%  { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+  100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+}
+
 .body { display: flex; flex: 1; min-height: 0; }
 
 /* ---- sidebar ---- */
