@@ -231,3 +231,8 @@ header { background: linear-gradient(90deg, #0d1119 0%, #121b2e 100%);
 .tbrow .goal label { font-size: 11px; }
 .tbrow .goal input { width: 82px; }
 .tbbtn { min-width: 176px; text-align: center; }
+
+/* toolbar: horizontal row — Check TAM left (as before), Run pull right */
+.toolbar { align-items: center; }
+.toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
