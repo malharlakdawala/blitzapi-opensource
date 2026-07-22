@@ -82,6 +82,10 @@ export default function App() {
   const [forcefit, setForcefit] = useState([]);
   const [spMap, setSpMap] = useState("");
   const [spFallback, setSpFallback] = useState("");
+  const [enrichPhones, setEnrichPhones] = useState(false);
+  const [enforceTenure, setEnforceTenure] = useState(false);
+  const [tenureDays, setTenureDays] = useState(365);
+  const [estimate, setEstimate] = useState(null);
   const [err, setErr] = useState("");
 
   const parseSpMap = (s) => {
@@ -245,6 +249,7 @@ export default function App() {
       max_per_company: Number(maxPerCompany) || 0,
       client, client_blocklists: selBlk, enrich_colleagues: true,
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
+      enrich_phones: enrichPhones, enforce_tenure: enforceTenure, tenure_max_days: Number(tenureDays) || 365,
     });
     try { localStorage.setItem("activeJobId", job_id); } catch { /* private mode */ }
     setJob({ id: job_id, status: "queued" });
@@ -440,6 +445,15 @@ export default function App() {
           </Sec>
 
           <div className="grouphdr">Campaign &amp; delivery</div>
+          <Sec title="Enrichment &amp; tenure">
+            <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
+            <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> Only people new in role</label>
+            {enforceTenure && (<>
+              <label>New within (days)</label>
+              <input type="number" className="num" value={tenureDays} onChange={(e) => setTenureDays(e.target.value)} placeholder="365" />
+              <div className="hint">Older than this = dropped; no start date = set aside to Manual Review.</div>
+            </>)}
+          </Sec>
           <Sec title="🎯 Campaign &amp; enrichment" note="required" open={true}>
             <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything “Fallback”</span></label>
             <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
@@ -480,6 +494,8 @@ export default function App() {
             <div className="toolbar-left">
               <span className="step">Step 1 — preview</span>
               <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
+              <button className="ghost sm" disabled={busy} onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
+              <button className="ghost sm" disabled={busy} onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
             <div className="toolbar-right">
@@ -501,6 +517,16 @@ export default function App() {
             </div>
           )}
           {err && <div className="err">{err}</div>}
+
+          {estimate && (
+            <div className="card">
+              {estimate.type === "title" ? (
+                <div className="tam">Title-match: <b>{estimate.pct_now}%</b> hold the title <b>now</b> ({estimate.now}/{estimate.sampled} sampled) → ≈ <b>{Number(estimate.extrapolated_now).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} current-role.</div>
+              ) : (
+                <div className="tam">Tenure: <b>{estimate.pct_new}%</b> new in role ({estimate.new}/{estimate.sampled}; {estimate.too_long} too-long, {estimate.unknown} unknown) → ≈ <b>{Number(estimate.extrapolated_new).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} new-in-role.</div>
+              )}
+            </div>
+          )}
 
           {tam && (
             <div className="card">
