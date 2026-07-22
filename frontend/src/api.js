@@ -37,7 +37,30 @@ export const api = {
   createClient: (name) => req("/api/clients", "POST", { name }),
   getDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`),
   addDnc: (c, entries) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "POST", { entries }),
+  // ---- feature-parity additions ----
+  account: () => req("/api/account"),
+  searchCompanies: (filters, limit = 25) => req(`/api/search/companies?limit=${limit}`, "POST", filters),
+  countCompanies: (filters) => req("/api/count/companies", "POST", filters),
+  employeeFinder: (payload) => req("/api/search/employee-finder", "POST", payload),
+  waterfall: (payload) => req("/api/search/waterfall-icp", "POST", payload),
+  lookupKinds: () => req("/api/lookups"),
+  lookup: (kind, params) => req(`/api/lookups/${kind}`, "POST", { params }),
+  estimateTitleMatch: (filters) => req("/api/estimate/title-match", "POST", filters),
+  estimateTenure: (filters, days = 365) => req(`/api/estimate/tenure?tenure_max_days=${days}`, "POST", filters),
 };
+
+// Blob download (CSV/XLSX) — req() only does JSON, so exports need their own fetch.
+export async function download(path, { body, filename = "export" } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (KEY) headers["X-API-Key"] = KEY;
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers, body: JSON.stringify(body || {}) });
+  if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
 
 export const ENUMS = {
   job_levels: ["C-Team", "VP", "Director", "Manager", "Staff", "Other"],

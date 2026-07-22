@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import MultiSelect from "./MultiSelect.jsx";
+import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab } from "./modes.jsx";
 
 const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -65,6 +66,7 @@ export default function App() {
   const [busy, setBusy] = useState("");
   const [job, setJob] = useState(null);
   const [tab, setTab] = useState("people");
+  const [waterfallSeed, setWaterfallSeed] = useState([]);   // Companies → Waterfall handoff
   const [indWarn, setIndWarn] = useState([]);   // industry values that won't map to Blitz (live)
   const [runs, setRuns] = useState([]);
   const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
@@ -304,6 +306,7 @@ export default function App() {
           <input placeholder="Client (for blocklist / memory)" value={client} onChange={(e) => setClient(e.target.value)} />
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           {health && <span className={`badge ${health.blitz_configured ? "" : "bad"}`}>{health.blitz_configured ? "Blitz ✓" : "Blitz ✗"} · {health.llm_model}</span>}
+          <CreditsBadge />
         </div>
       </header>
 
@@ -456,6 +459,7 @@ export default function App() {
           </Sec>
         </aside>}
 
+        {(tab === "people" || tab === "pulls") && (
         <main className={tab === "people" ? "" : "full"}>
           {tab === "people" && (<>
           {(filterIssues.length > 0 || _postFetch.length > 0) && (
@@ -553,13 +557,6 @@ export default function App() {
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
           </>)}
 
-          {COMING[tab] && (
-            <div className="empty comingsoon">
-              <div className="csbig">{TABS.find((t) => t.id === tab)?.label}</div>
-              <div>{COMING[tab]}</div>
-              <div className="cstag">coming soon</div>
-            </div>
-          )}
           {tab === "pulls" && runs.length === 0 && <div className="empty">No pulls yet — run one from the <b>People</b> tab.</div>}
 
           {tab === "pulls" && runs.length > 0 && (
@@ -590,6 +587,15 @@ export default function App() {
             </div>
           )}
         </main>
+        )}
+
+        {tab === "companies" && (
+          <CompaniesTab enums={enums} countryOpts={countryOpts}
+            onSendToWaterfall={(urls) => { setWaterfallSeed(urls); setTab("waterfall"); }} />
+        )}
+        {tab === "staff" && <StaffTab enums={enums} countryOpts={countryOpts} />}
+        {tab === "waterfall" && <WaterfallTab seed={waterfallSeed} />}
+        {tab === "lookups" && <LookupsTab />}
       </div>
     </div>
   );
