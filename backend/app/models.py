@@ -175,6 +175,7 @@ class WaterfallQuery(BaseModel):
     company_linkedin_urls: list[str] = Field(default_factory=list)
     cascade: list[CascadeStep] = Field(default_factory=list)
     max_results: int = 50
+    enforce_current: bool = False    # verify the matched title is the person's CURRENT role (not a past one)
 
 
 # ----------------------------------------------------------------- Lookups (one-off enrichment)

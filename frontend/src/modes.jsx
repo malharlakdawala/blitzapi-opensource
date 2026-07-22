@@ -388,13 +388,16 @@ export function WaterfallTab({ seed }) {
   const { busy, err, run } = useRun();
   const [urls, setUrls] = useState("");
   const [maxPer, setMaxPer] = useState(3);
+  const [enforceCurrent, setEnforceCurrent] = useState(true);
   const [tiers, setTiers] = useState([{ include: [], exclude: [], headline: false }]);
   const [rows, setRows] = useState([]);
+  const [stale, setStale] = useState(0);
   useEffect(() => { if (seed && seed.length) setUrls(seed.join("\n")); }, [seed]);
   const setTier = (i, patch) => setTiers((t) => t.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const cols = [
     { key: "company", label: "Company" }, { key: "full_name", label: "Name" }, { key: "title", label: "Title" },
     { key: "icp_tier", label: "Tier", pill: true, pillClass: () => "manual_review" },
+    { key: "title_match", label: "Role", pill: true, pillClass: (v) => (v === "current" ? "passed" : "failed") },
     { key: "ranking", label: "Rank" }, { key: "email", label: "Email" },
     { key: "linkedin_url", label: "LinkedIn", link: true },
   ];
@@ -402,9 +405,9 @@ export function WaterfallTab({ seed }) {
     const r = await api.waterfall({
       company_linkedin_urls: splitList(urls),
       cascade: tiers.map((t) => ({ include_title: t.include, exclude_title: t.exclude, include_headline_search: t.headline })),
-      max_results: +maxPer || 3,
+      max_results: +maxPer || 3, enforce_current: enforceCurrent,
     });
-    setRows(r.results || []);
+    setRows(r.results || []); setStale(r.stale || 0);
   });
   return (
     <div className="mode">
@@ -414,6 +417,7 @@ export function WaterfallTab({ seed }) {
         <textarea rows={4} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://linkedin.com/company/acme" />
         <label>Max matches per company</label>
         <input type="number" min={1} max={10} className="num" value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
+        <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">flag contacts who only match a past title</span></label>
         <div className="grouphdr">Title cascade <span className="hint">tier order = priority</span></div>
         {tiers.map((t, i) => (
           <div className="sec" key={i} style={{ marginBottom: 8 }}>
@@ -432,6 +436,7 @@ export function WaterfallTab({ seed }) {
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
+        {enforceCurrent && stale > 0 && <div className="warn">⚠ {stale} contact(s) matched only a <b>past</b> role (flagged “past” below) — verify before using.</div>}
         <ResultsTable title="Waterfall results" columns={cols} rows={rows} busy={busy}
           empty="Add target companies + a cascade, then Run."
           toolbar={<>

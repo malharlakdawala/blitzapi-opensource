@@ -6,6 +6,7 @@ import asyncio
 from fastapi import APIRouter
 
 from ..blitz import BlitzClient
+from ..currentrole import title_match_label
 from ..models import WaterfallQuery
 
 router = APIRouter(prefix="/api", tags=["waterfall"])
@@ -20,6 +21,7 @@ def _wf_view(c: dict) -> dict:
         "first_name": c.get("first_name"),
         "last_name": c.get("last_name"),
         "title": exp0.get("job_title") or c.get("headline"),
+        "headline": c.get("headline"),
         "company": exp0.get("company_name"),
         "icp_tier": c.get("icp") or c.get("icp_tier") or c.get("tier"),
         "ranking": c.get("ranking") or c.get("rank"),
@@ -52,8 +54,21 @@ async def waterfall_icp(q: WaterfallQuery) -> dict:
                     return {"company_linkedin_url": url, "results": [], "error": str(e)[:200]}
         per_company = await asyncio.gather(*[one(u) for u in urls])
 
+    # "Only current role": Blitz can match on a headline or a PAST experience. Verify the person's
+    # current title (exp[0]) actually matches any tier's include-titles (abbreviation-aware) and flag
+    # those that only matched a past role — so a stale contact doesn't slip into the deliverable.
+    all_includes = [t for step in cascade for t in (step.get("include_title") or [])]
+    inc_headline = any(step.get("include_headline_search") for step in cascade)
+
     flat: list[dict] = []
+    stale = 0
     for pc in per_company:
         for c in pc.get("results", []):
-            flat.append({**_wf_view(c), "target_company_url": pc["company_linkedin_url"]})
-    return {"count": len(flat), "results": flat, "per_company": per_company}
+            v = {**_wf_view(c), "target_company_url": pc["company_linkedin_url"]}
+            if q.enforce_current and all_includes:
+                label = title_match_label(all_includes, v.get("title") or "", v.get("headline") or "", inc_headline)
+                v["title_match"] = label
+                if label == "past":
+                    stale += 1
+            flat.append(v)
+    return {"count": len(flat), "results": flat, "per_company": per_company, "stale": stale}
