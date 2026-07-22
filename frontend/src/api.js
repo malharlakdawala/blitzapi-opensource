@@ -51,17 +51,25 @@ export const api = {
   estimateTenure: (filters, days = 365) => req(`/api/estimate/tenure?tenure_max_days=${days}`, "POST", filters),
 };
 
+// Trigger a browser download from a blob. The anchor MUST be in the DOM before .click() (Firefox +
+// some Chrome cases silently ignore a detached anchor), and the object URL must NOT be revoked until
+// after the download has actually started — revoking immediately cancels it.
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500);
+}
+
 // Blob download (CSV/XLSX) — req() only does JSON, so exports need their own fetch.
 export async function download(path, { body, filename = "export" } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (KEY) headers["X-API-Key"] = KEY;
   const res = await fetch(`${BASE}${path}`, { method: "POST", headers, body: JSON.stringify(body || {}) });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(await res.blob(), filename);
 }
 
 // GET blob download (per-run workbook) — a plain <a href> can't send the X-API-Key header, so fetch it.
@@ -70,11 +78,7 @@ export async function downloadGet(path, filename = "download") {
   if (KEY) headers["X-API-Key"] = KEY;
   const res = await fetch(`${BASE}${path}`, { headers });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(await res.blob(), filename);
 }
 
 export const ENUMS = {

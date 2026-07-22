@@ -633,6 +633,7 @@ export default function App() {
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
           </>)}
 
+          {tab === "pulls" && err && <div className="err">{err}</div>}
           {tab === "pulls" && runs.length === 0 && <div className="empty">No pulls yet — run one from the <b>People</b> tab.</div>}
 
           {tab === "pulls" && runs.length > 0 && (
