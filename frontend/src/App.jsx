@@ -106,6 +106,8 @@ export default function App() {
   const [forcefit, setForcefit] = useState([]);
   const [spMap, setSpMap] = useState("");
   const [spFallback, setSpFallback] = useState("");
+  const [revealEmails, setRevealEmails] = useState(true);
+  const [enrichCompany, setEnrichCompany] = useState(true);
   const [enrichPhones, setEnrichPhones] = useState(false);
   const [skipUsed, setSkipUsed] = useState(false);
   const [enforceTenure, setEnforceTenure] = useState(false);
@@ -274,6 +276,7 @@ export default function App() {
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
       max_per_company: Number(maxPerCompany) || 0,
       client, client_blocklists: selBlk, enrich_colleagues: true,
+      reveal_emails: revealEmails, enrich_company: enrichCompany,
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
       enrich_phones: enrichPhones, enforce_tenure: enforceTenure, tenure_max_days: Number(tenureDays) || 365,
       skip_used: skipUsed,
@@ -482,6 +485,8 @@ export default function App() {
 
           <div className="grouphdr">Campaign &amp; delivery</div>
           <Sec title="Enrichment &amp; tenure">
+            <label className="check"><input type="checkbox" checked={revealEmails} onChange={(e) => setRevealEmails(e.target.checked)} /> Enrich verified emails <span className="hint">the core deliverable — off = leads without emails</span></label>
+            <label className="check"><input type="checkbox" checked={enrichCompany} onChange={(e) => setEnrichCompany(e.target.checked)} /> Add industry + exact company size <span className="hint">~1 credit per unique company, cached</span></label>
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
             <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used for this client <span className="hint">unchecked = still exported, tagged in used_in</span></label>
             <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> Only people new in role</label>
@@ -616,6 +621,12 @@ export default function App() {
               {job.location && <div className="loc">Output: {String(job.location).startsWith("http")
                 ? <a href={job.location} target="_blank" rel="noreferrer">Open Google Sheet ↗</a>
                 : <code>{job.location}</code>}</div>}
+              {["done", "cancelled", "error"].includes(job.status) && (
+                <div className="loc">
+                  <button className="ghost sm" onClick={() => run("dl", () => downloadGet(`/api/jobs/${job.id}/export.xlsx`, `leads-${campaign || job.id.slice(0, 8)}.xlsx`))}>⬇ Download this run's workbook</button>
+                  <span className="hint">keep a copy — the Google Sheet holds only the latest run</span>
+                </div>
+              )}
             </div>
           )}
 
