@@ -27,6 +27,7 @@ export const api = {
   startJob: (cfg) => req("/api/jobs", "POST", cfg),
   jobStatus: (id) => req(`/api/jobs/${id}`),
   cancelJob: (id) => req(`/api/jobs/${id}/cancel`, "POST"),
+  resumeJob: (id) => req(`/api/jobs/${id}/resume`, "POST"),
   listJobs: () => req("/api/jobs"),
   listPresets: () => req("/api/presets"),
   getPreset: (n) => req(`/api/presets/${encodeURIComponent(n)}`),
@@ -37,6 +38,7 @@ export const api = {
   createClient: (name) => req("/api/clients", "POST", { name }),
   getDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`),
   addDnc: (c, entries) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "POST", { entries }),
+  clearDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "DELETE"),
   // ---- feature-parity additions ----
   account: () => req("/api/account"),
   searchCompanies: (filters, limit = 25) => req(`/api/search/companies?limit=${limit}`, "POST", filters),
@@ -54,6 +56,19 @@ export async function download(path, { body, filename = "export" } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (KEY) headers["X-API-Key"] = KEY;
   const res = await fetch(`${BASE}${path}`, { method: "POST", headers, body: JSON.stringify(body || {}) });
+  if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// GET blob download (per-run workbook) — a plain <a href> can't send the X-API-Key header, so fetch it.
+export async function downloadGet(path, filename = "download") {
+  const headers = {};
+  if (KEY) headers["X-API-Key"] = KEY;
+  const res = await fetch(`${BASE}${path}`, { headers });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

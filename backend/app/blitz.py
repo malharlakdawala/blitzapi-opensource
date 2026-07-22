@@ -312,6 +312,8 @@ def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
     hq: dict[str, Any] = {}
     if c.hq_countries:
         hq["country_code"] = [x.upper() for x in c.hq_countries]
+    if c.hq_states:
+        hq["state"] = {"include": c.hq_states}
     if c.hq_cities:
         hq["city"] = {"include": c.hq_cities}
     if c.hq_sales_regions:

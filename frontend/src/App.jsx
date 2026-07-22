@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, downloadGet } from "./api.js";
 import MultiSelect from "./MultiSelect.jsx";
-import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab } from "./modes.jsx";
+import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview } from "./modes.jsx";
 
 const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -49,7 +49,7 @@ const empty = {
   industries: [], industries_exclude: [], keywords: [], keywords_exclude: [],
   names: [], names_exclude: [], employee_ranges: [], company_types: [], company_types_exclude: [],
   emp_min: "", emp_max: "", founded_min: "", founded_max: "", min_followers: "", web_traffic_tier: "",
-  hq_countries: [], hq_cities: [], hq_sales_regions: [], hq_continents: [],
+  hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [],
   domains: "", company_urls: "", only_current_role: true,
 };
 
@@ -60,6 +60,30 @@ export default function App() {
   const [maxPerCompany, setMaxPerCompany] = useState(0);   // 0 = unlimited (no per-company cap)
   const [campaign, setCampaign] = useState("");
   const [client, setClient] = useState("");
+  const [clients, setClients] = useState([]);
+  const [dncOpen, setDncOpen] = useState(false);
+  const [dnc, setDnc] = useState({ emails: [], domains: [] });
+  const [dncInput, setDncInput] = useState("");
+  const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
+  const newClient = () => run("client", async () => {
+    const name = window.prompt("New client name (used for DNC + used-lead memory):");
+    if (!name || !name.trim()) return;
+    await api.createClient(name.trim());
+    await loadClients();
+    setClient(name.trim());
+  });
+  const openDnc = () => run("dnc", async () => {
+    if (!client) return setErr("Pick a client first — the DNC list is per client.");
+    setDnc(await api.getDnc(client)); setDncOpen(true);
+  });
+  const addDnc = () => run("dnc", async () => {
+    if (!dncInput.trim()) return;
+    setDnc(await api.addDnc(client, splitList(dncInput))); setDncInput("");
+  });
+  const clearDnc = () => run("dnc", async () => {
+    if (!window.confirm(`Clear the entire DNC list for ${client}?`)) return;
+    setDnc(await api.clearDnc(client));
+  });
   const [health, setHealth] = useState(null);
   const [waking, setWaking] = useState(false);
   const [tam, setTam] = useState(null);
@@ -83,6 +107,7 @@ export default function App() {
   const [spMap, setSpMap] = useState("");
   const [spFallback, setSpFallback] = useState("");
   const [enrichPhones, setEnrichPhones] = useState(false);
+  const [skipUsed, setSkipUsed] = useState(false);
   const [enforceTenure, setEnforceTenure] = useState(false);
   const [tenureDays, setTenureDays] = useState(365);
   const [estimate, setEstimate] = useState(null);
@@ -121,6 +146,7 @@ export default function App() {
     })();
     api.blocklists().then(setBlk).catch(() => {});
     loadRuns();
+    loadClients();
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
     // Re-attach the run window after a refresh. The run lives on the SERVER, so ask it for the most
     // recent active run (works even for runs started before this code, or from another device/tab).
@@ -200,7 +226,7 @@ export default function App() {
         linkedin_urls: (splitList(f.domains).length || splitList(f.company_urls).length)
           ? [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...splitList(f.company_urls)]
           : [],
-        hq_countries: f.hq_countries, hq_cities: f.hq_cities,
+        hq_countries: f.hq_countries, hq_states: f.hq_states, hq_cities: f.hq_cities,
         hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
       },
       only_current_role: f.only_current_role,
@@ -250,6 +276,7 @@ export default function App() {
       client, client_blocklists: selBlk, enrich_colleagues: true,
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
       enrich_phones: enrichPhones, enforce_tenure: enforceTenure, tenure_max_days: Number(tenureDays) || 365,
+      skip_used: skipUsed,
     });
     try { localStorage.setItem("activeJobId", job_id); } catch { /* private mode */ }
     setJob({ id: job_id, status: "queued" });
@@ -288,7 +315,7 @@ export default function App() {
       emp_min: s(pc.employee_count?.min), emp_max: s(pc.employee_count?.max),
       founded_min: s(pc.founded_year?.min), founded_max: s(pc.founded_year?.max),
       min_followers: s(pc.min_followers), web_traffic_tier: pc.web_traffic_tier || "",
-      hq_countries: pc.hq_countries || [], hq_cities: pc.hq_cities || [],
+      hq_countries: pc.hq_countries || [], hq_states: pc.hq_states || [], hq_cities: pc.hq_cities || [],
       hq_sales_regions: pc.hq_sales_regions || [], hq_continents: pc.hq_continents || [],
       only_current_role: p.only_current_role,
     });
@@ -308,7 +335,14 @@ export default function App() {
       <header>
         <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
         <div className="topfields">
-          <input placeholder="Client (for blocklist / memory)" value={client} onChange={(e) => setClient(e.target.value)} />
+          <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
+            onChange={(e) => (e.target.value === "__new" ? newClient() : setClient(e.target.value))}>
+            <option value="">No client</option>
+            {clients.map((c) => <option key={c} value={c}>{c}</option>)}
+            {client && !clients.includes(client) && <option value={client}>{client}</option>}
+            <option value="__new">＋ New client…</option>
+          </select>
+          <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           {health && <span className={`badge ${health.blitz_configured ? "" : "bad"}`}>{health.blitz_configured ? "Blitz ✓" : "Blitz ✗"} · {health.llm_model}</span>}
           <CreditsBadge />
@@ -436,6 +470,8 @@ export default function App() {
           <Sec title="Company HQ location">
             <label>HQ countries</label>
             <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+            <label>HQ states / provinces</label>
+            <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
             <label>HQ cities</label>
             <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
             <label>HQ sales regions</label>
@@ -447,6 +483,7 @@ export default function App() {
           <div className="grouphdr">Campaign &amp; delivery</div>
           <Sec title="Enrichment &amp; tenure">
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
+            <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used for this client <span className="hint">unchecked = still exported, tagged in used_in</span></label>
             <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> Only people new in role</label>
             {enforceTenure && (<>
               <label>New within (days)</label>
@@ -517,6 +554,8 @@ export default function App() {
             </div>
           )}
           {err && <div className="err">{err}</div>}
+
+          <PeoplePreview buildFilters={buildFilters} />
 
           {estimate && (
             <div className="card">
@@ -589,12 +628,14 @@ export default function App() {
             <div className="card">
               <div className="jobhdr">Recent runs <span className="hint">latest {runs.length}</span></div>
               <table>
-                <thead><tr><th>When</th><th>Campaign</th><th>Status</th><th>Sendable</th><th>Passed</th><th>Goal</th><th>Sheet</th></tr></thead>
+                <thead><tr><th>When</th><th>Campaign</th><th>Status</th><th>Sendable</th><th>Passed</th><th>Goal</th><th>Sheet</th><th>Actions</th></tr></thead>
                 <tbody>
                   {runs.map((r) => {
                     const c = r.counts || {};
                     const passed = (c.ICP_Passed_With_Email || 0) + (c.ICP_Passed_Without_Email || 0) + (c.Recovery_Not_Sendable || 0);
                     const when = r.created_at ? new Date(r.created_at * 1000).toLocaleString() : "—";
+                    const live = ["queued", "running", "cancelling"].includes(r.status);
+                    const resumable = ["error", "cancelled", "paused"].includes(r.status);
                     return (
                       <tr key={r.id}>
                         <td>{when}</td>
@@ -604,12 +645,18 @@ export default function App() {
                         <td>{passed}</td>
                         <td>{r.goal}</td>
                         <td>{String(r.location || "").startsWith("http") ? <a href={r.location} target="_blank" rel="noreferrer">open ↗</a> : "—"}</td>
+                        <td className="rowactions">
+                          <button className="ghost sm" title="Download this run's full workbook (survives sheet overwrites)"
+                            onClick={() => run("dl-" + r.id, () => downloadGet(`/api/jobs/${r.id}/export.xlsx`, `leads-${r.campaign || r.id.slice(0, 8)}.xlsx`))}>⬇ Workbook</button>
+                          {live && <button className="ghost sm" onClick={() => run("cx-" + r.id, async () => { await api.cancelJob(r.id); await loadRuns(); })}>Cancel</button>}
+                          {resumable && <button className="ghost sm" onClick={() => run("rs-" + r.id, async () => { await api.resumeJob(r.id); await loadRuns(); })}>Resume</button>}
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-              <p className="muted">Note: the Google Sheet holds only the <b>latest</b> run's leads — older “open” links point at the same sheet (now overwritten). History above keeps each run's counts.</p>
+              <p className="muted">Each run's full workbook is downloadable above (one sheet per tab), independent of the Google Sheet — which only ever holds the <b>latest</b> run. Older “open ↗” links point at the same (now overwritten) sheet.</p>
             </div>
           )}
         </main>
@@ -623,6 +670,37 @@ export default function App() {
         {tab === "waterfall" && <WaterfallTab seed={waterfallSeed} />}
         {tab === "lookups" && <LookupsTab />}
       </div>
+
+      {dncOpen && (
+        <div className="modal-back" onClick={() => setDncOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-hd">
+              <b>🚫 Do-not-contact — {client}</b>
+              <button className="ghost sm" onClick={() => setDncOpen(false)}>Close ✕</button>
+            </div>
+            <p className="muted">Hard exclusion for this client (existing customers, unsubscribes, competitors). Applied automatically during a pull — domains dropped before spending credits, emails removed after enrichment. Never exported.</p>
+            <label>Add emails or domains <span className="hint">comma / newline separated</span></label>
+            <textarea rows={3} value={dncInput} onChange={(e) => setDncInput(e.target.value)} placeholder="jane@acme.com, acme.com, competitor.com" />
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="primary" disabled={busy === "dnc" || !dncInput.trim()} onClick={addDnc}>Add to list</button>
+              <span className="hint">{dnc.emails.length} emails · {dnc.domains.length} domains blocked</span>
+            </div>
+            <div className="dnc-cols">
+              <div>
+                <div className="grouphdr">Blocked emails ({dnc.emails.length})</div>
+                {dnc.emails.length === 0 ? <div className="muted">none</div> : dnc.emails.map((e) => <div key={e} className="dnc-row">{e}</div>)}
+              </div>
+              <div>
+                <div className="grouphdr">Blocked domains ({dnc.domains.length})</div>
+                {dnc.domains.length === 0 ? <div className="muted">none</div> : dnc.domains.map((d) => <div key={d} className="dnc-row">{d}</div>)}
+              </div>
+            </div>
+            {(dnc.emails.length + dnc.domains.length) > 0 && (
+              <button className="ghost sm" style={{ marginTop: 10 }} onClick={clearDnc}>Clear entire list</button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

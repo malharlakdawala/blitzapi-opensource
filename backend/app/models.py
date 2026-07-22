@@ -87,6 +87,7 @@ class CompanyFilter(BaseModel):
     linkedin_urls: list[str] = Field(default_factory=list)       # company.linkedin_url[] (<=50 -> shard)
     website_domains: list[str] = Field(default_factory=list)     # resolved to linkedin_url via domain-to-linkedin
     hq_countries: list[str] = Field(default_factory=list)        # company.hq.country_code
+    hq_states: list[str] = Field(default_factory=list)           # company.hq.state.include
     hq_cities: list[str] = Field(default_factory=list)           # company.hq.city.include
     hq_sales_regions: list[str] = Field(default_factory=list)    # company.hq.sales_region
     hq_continents: list[str] = Field(default_factory=list)       # company.hq.continent

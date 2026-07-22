@@ -318,6 +318,12 @@ class JobManager:
                 meta["location"] = out.location
                 self._save(job_id)
 
+                # Persist every routed lead to <job>/leads.jsonl so a per-run workbook is downloadable
+                # from Pulls forever — independent of the single Google Sheet (which each run overwrites).
+                leads_path = JOBS_DIR / job_id / "leads.jsonl"
+                if not resuming:
+                    leads_path.write_text("", encoding="utf-8")
+
                 CHUNK = min(150, raw_cap)                        # ~n8n chunk size; small goals shrink it
                 cancelled = False
                 while True:
@@ -340,10 +346,14 @@ class JobManager:
                             await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
                         # gspread writes are SYNCHRONOUS and can take >5s — run them in a thread so
                         # the single event loop stays free to answer Render's 5s health check.
-                        for tab, rows in buckets.items():
-                            if rows:
-                                await asyncio.to_thread(out.write_tab, tab, [lead_to_row(l) for l in rows])
-                                state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
+                        with leads_path.open("a", encoding="utf-8") as lf:
+                            for tab, rows in buckets.items():
+                                if rows:
+                                    out_rows = [lead_to_row(l) for l in rows]
+                                    await asyncio.to_thread(out.write_tab, tab, out_rows)
+                                    state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
+                                    for row in out_rows:
+                                        lf.write(json.dumps({"_tab": tab, **row}) + "\n")
                         if leads:
                             await asyncio.to_thread(out.write_tab, "Raw_Leads", [lead_to_row(l) for l in leads])
                             state["counts"]["Raw_Leads"] = state["counts"].get("Raw_Leads", 0) + len(leads)

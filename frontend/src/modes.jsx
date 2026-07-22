@@ -68,6 +68,138 @@ const ExportBtns = ({ rows, cols, tab }) => rows.length > 0 && (
   </>
 );
 
+// Shared per-row enrichment (People preview / Staff / Waterfall). Each call spends a Blitz credit;
+// only rows missing that field are touched. Mutates a copy and calls setRows progressively.
+async function enrichPersonRows(rows, setRows, kind) {
+  const next = [...rows]; let done = 0;
+  for (const r of next) {
+    if (!r.linkedin_url) continue;
+    if (kind === "email" && r.email) continue;
+    if (kind === "phone" && r.phone) continue;
+    try {
+      const { result: d = {} } = await api.lookup(kind, { person_linkedin_url: r.linkedin_url });
+      if (kind === "email") { if (d.found && d.email) { r.email = d.email; r.email_status = "verified"; } else r.email_status = "not_found"; }
+      else { if (d.found && d.phone) { r.phone = d.phone; r.phone_status = "found"; } else r.phone_status = "not_found"; }
+      done++; setRows([...next]);
+    } catch { /* skip one row */ }
+  }
+  return done;
+}
+async function enrichCompanyForRows(rows, setRows) {
+  const next = [...rows];
+  const urls = [...new Set(next.filter((r) => r.company_linkedin_url && !r.industry).map((r) => r.company_linkedin_url))];
+  let done = 0;
+  for (const url of urls) {
+    try {
+      const { result: c = {} } = await api.lookup("company", { company_linkedin_url: url });
+      const industry = c.industry || (c.industries && c.industries[0]) || "";
+      const size = c.employee_count ?? c.company_size ?? c.size ?? c.employees ?? "";
+      next.forEach((r) => { if (r.company_linkedin_url === url) { r.industry = industry; r.company_size = size; } });
+      done++; setRows([...next]);
+    } catch { /* skip */ }
+  }
+  return done;
+}
+
+// ---------------------------------------------------------------- People live preview
+// Brent's "Search people" quick view: preview matches, enrich per-row (email/phone/company),
+// export CSV/XLSX. Additive — the bulk pull-to-Sheets flow in App.jsx is untouched.
+const PREVIEW_COLS = [
+  { key: "full_name", label: "Name" },
+  { key: "title", label: "Title" },
+  { key: "company", label: "Company" },
+  { key: "email", label: "Email" },
+  { key: "phone", label: "Phone" },
+  { key: "location", label: "Location" },
+  { key: "icp_status", label: "ICP", pill: true, pillClass: (v) => v },
+  { key: "linkedin_url", label: "LinkedIn", link: true },
+];
+const PREVIEW_EXPORT_COLS = [
+  "first_name", "last_name", "full_name", "title", "company", "company_domain", "industry",
+  "company_size", "email", "email_status", "phone", "phone_status", "city", "country",
+  "linkedin_url", "company_linkedin_url", "headline", "icp_status",
+];
+
+export function PeoplePreview({ buildFilters }) {
+  const { busy, err, run } = useRun();
+  const [rows, setRows] = useState([]);
+  const [limit, setLimit] = useState(25);
+  const [note, setNote] = useState("");
+
+  const norm = (leads) => (leads || []).map((l) => ({
+    ...l,
+    location: [l.city, l.country].filter(Boolean).join(", "),
+    email: l.email || "", phone: l.phone || "", industry: l.industry || "",
+  }));
+
+  const doSearch = (lim) => run(async () => {
+    const res = await api.search(buildFilters(), lim);
+    setRows(norm(res.leads));
+    setNote(`${res.count} shown · ${res.icp_passed} ICP-passed`);
+  });
+
+  // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
+  const enrich = (kind) => run(async () => {
+    const next = [...rows]; let done = 0;
+    for (const r of next) {
+      if (!r.linkedin_url) continue;
+      if (kind === "email" && r.email) continue;
+      if (kind === "phone" && r.phone) continue;
+      try {
+        const { result: d = {} } = await api.lookup(kind, { person_linkedin_url: r.linkedin_url });
+        if (kind === "email") { if (d.found && d.email) { r.email = d.email; r.email_status = "verified"; } else r.email_status = "not_found"; }
+        else { if (d.found && d.phone) { r.phone = d.phone; r.phone_status = "found"; } else r.phone_status = "not_found"; }
+        done++; setRows([...next]);
+      } catch { /* skip this row, keep going */ }
+    }
+    setNote(`Enriched ${done} ${kind}${done === 1 ? "" : "s"}`);
+  });
+
+  const enrichCompany = () => run(async () => {
+    const next = [...rows];
+    const urls = [...new Set(next.filter((r) => r.company_linkedin_url && !r.industry).map((r) => r.company_linkedin_url))];
+    let done = 0;
+    for (const url of urls) {
+      try {
+        const { result: c = {} } = await api.lookup("company", { company_linkedin_url: url });
+        const industry = c.industry || (c.industries && c.industries[0]) || "";
+        const size = c.employee_count ?? c.company_size ?? c.size ?? c.employees ?? "";
+        next.forEach((r) => { if (r.company_linkedin_url === url) { r.industry = industry; r.company_size = size; } });
+        done++; setRows([...next]);
+      } catch { /* skip */ }
+    }
+    setNote(`Company info added for ${done}/${urls.length}`);
+  });
+
+  const toolbar = (
+    <>
+      <button className="ghost sm" disabled={busy || !rows.length} onClick={() => enrich("email")}>✉ Enrich emails</button>
+      <button className="ghost sm" disabled={busy || !rows.length} onClick={() => enrich("phone")}>📞 Enrich phones</button>
+      <button className="ghost sm" disabled={busy || !rows.length} onClick={enrichCompany}>🏢 Enrich company</button>
+      {rows.length >= limit && <button className="ghost sm" disabled={busy} onClick={() => { const l = limit + 25; setLimit(l); doSearch(l); }}>Load more</button>}
+      <ExportBtns rows={rows} cols={PREVIEW_EXPORT_COLS} tab="people-preview" />
+    </>
+  );
+
+  return (
+    <div className="preview-wrap">
+      <div className="toolbar" style={{ marginBottom: 10 }}>
+        <div className="toolbar-left">
+          <span className="step">Live preview</span>
+          <button className="primary" disabled={busy} onClick={() => { setLimit(25); doSearch(25); }}>{busy ? "Loading…" : "🔎 Preview matches"}</button>
+          <span className="hint">samples live results (costs 1 credit/enrich) — the pull below writes to Sheets</span>
+          {note && <span className="hint">· {note}</span>}
+        </div>
+      </div>
+      {err && <div className="err">{err}</div>}
+      {(rows.length > 0 || busy) && (
+        <ResultsTable title="Preview" columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
+          empty="No matches — adjust filters and preview again." />
+      )}
+    </div>
+  );
+}
+
 // Blitz returns remaining_credits as a number OR the string "unlimited" — never Number() it blindly.
 function fmtCredits(c) {
   if (c == null) return null;
@@ -102,21 +234,27 @@ export function CreditsBadge() {
 export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
   const { busy, err, run } = useRun();
   const [f, setF] = useState({ industries: [], industries_exclude: [], employee_ranges: [], emp_min: "", emp_max: "",
-    keywords: [], names: [], company_types: [], hq_countries: [], min_followers: "" });
+    keywords: [], keywords_exclude: [], names: [], names_exclude: [], company_types: [], founded_min: "", founded_max: "",
+    hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [], min_followers: "" });
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const [rows, setRows] = useState([]);
   const [tam, setTam] = useState(null);
-  const [sel, setSel] = useState([]);
+  const [limit, setLimit] = useState(50);
   const filters = () => ({
     person: {},
     company: {
       industries: f.industries, industries_exclude: f.industries_exclude,
       employee_ranges: f.employee_ranges,
       employee_count: { min: f.emp_min ? +f.emp_min : null, max: f.emp_max ? +f.emp_max : null },
-      keywords: f.keywords, names: f.names, types: f.company_types,
-      hq_countries: f.hq_countries, min_followers: f.min_followers ? +f.min_followers : null,
+      founded_year: { min: f.founded_min ? +f.founded_min : null, max: f.founded_max ? +f.founded_max : null },
+      keywords: f.keywords, keywords_exclude: f.keywords_exclude,
+      names: f.names, names_exclude: f.names_exclude, types: f.company_types,
+      hq_countries: f.hq_countries, hq_states: f.hq_states, hq_cities: f.hq_cities,
+      hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
+      min_followers: f.min_followers ? +f.min_followers : null,
     },
   });
+  const doSearch = (lim) => run(async () => { const r = await api.searchCompanies(filters(), lim); setRows(r.companies || []); });
   const cols = [
     { key: "name", label: "Company" }, { key: "industry", label: "Industry" },
     { key: "employees", label: "Employees" }, { key: "hq_country", label: "HQ" },
@@ -137,14 +275,31 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
           <input type="number" className="num" placeholder="min e.g. 10" value={f.emp_min} onChange={(e) => set("emp_min", e.target.value)} />
           <input type="number" className="num" placeholder="max e.g. 200" value={f.emp_max} onChange={(e) => set("emp_max", e.target.value)} />
         </div>
-        <label>Keywords</label>
+        <label>Keywords (include)</label>
         <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
-        <label>Company name</label>
+        <label>Keywords (exclude)</label>
+        <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="exclude…" />
+        <label>Company name (include)</label>
         <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
+        <label>Company name (exclude)</label>
+        <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="exclude…" />
         <label>Company type</label>
         <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
+        <label>Founded year</label>
+        <div className="row">
+          <input type="number" className="num" placeholder="from e.g. 2010" value={f.founded_min} onChange={(e) => set("founded_min", e.target.value)} />
+          <input type="number" className="num" placeholder="to e.g. 2024" value={f.founded_max} onChange={(e) => set("founded_max", e.target.value)} />
+        </div>
         <label>HQ countries</label>
         <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+        <label>HQ states / provinces</label>
+        <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
+        <label>HQ cities</label>
+        <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
+        <label>HQ sales regions</label>
+        <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
+        <label>Continents</label>
+        <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
         <label>Min LinkedIn followers</label>
         <input type="number" className="num" placeholder="e.g. 1000" value={f.min_followers} onChange={(e) => set("min_followers", e.target.value)} />
       </aside>
@@ -155,7 +310,8 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         <ResultsTable title="Companies" columns={cols} rows={rows} busy={busy}
           toolbar={<>
             <button className="primary" disabled={busy} onClick={() => run(async () => setTam(await api.countCompanies(filters())))}>📊 Check TAM</button>
-            <button className="run" disabled={busy} onClick={() => run(async () => { const r = await api.searchCompanies(filters(), 50); setRows(r.companies || []); })}>Search companies</button>
+            <button className="run" disabled={busy} onClick={() => { setLimit(50); doSearch(50); }}>Search companies</button>
+            {rows.length >= limit && <button className="ghost sm" disabled={busy} onClick={() => { const l = limit + 50; setLimit(l); doSearch(l); }}>Load more</button>}
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="companies" />
             {rows.length > 0 && <button className="ghost sm" onClick={() => onSendToWaterfall(rows.map((r) => r.linkedin_url).filter(Boolean))}>🌊 Send to Waterfall</button>}
           </>} />
@@ -171,6 +327,8 @@ export function StaffTab({ enums, countryOpts }) {
   const [levels, setLevels] = useState([]);
   const [functions, setFunctions] = useState([]);
   const [countries, setCountries] = useState([]);
+  const [regions, setRegions] = useState([]);
+  const [minConn, setMinConn] = useState("");
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -178,13 +336,15 @@ export function StaffTab({ enums, countryOpts }) {
     const r = await api.employeeFinder({
       company_linkedin_url: company.startsWith("http") ? company.trim() : "",
       domain: company.startsWith("http") ? "" : company.trim(),
-      job_levels: levels, job_functions: functions, countries, page: p,
+      job_levels: levels, job_functions: functions, countries,
+      sales_regions: regions, min_connections: minConn ? +minConn : null, page: p,
     });
     setRows(r.results || []); setMeta(r); setPage(p);
   });
   const cols = [
     { key: "full_name", label: "Name" }, { key: "title", label: "Title" },
     { key: "job_level", label: "Seniority" }, { key: "job_function", label: "Function" },
+    { key: "email", label: "Email" }, { key: "industry", label: "Industry" },
     { key: "country", label: "Country" }, { key: "linkedin_url", label: "LinkedIn", link: true },
   ];
   return (
@@ -199,6 +359,10 @@ export function StaffTab({ enums, countryOpts }) {
         <Chips options={enums?.job_functions} sel={functions} onT={(o) => setFunctions(toggle(functions, o))} />
         <label>Countries</label>
         <MultiSelect options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
+        <label>Sales regions</label>
+        <Chips options={enums?.sales_regions} sel={regions} onT={(o) => setRegions(toggle(regions, o))} />
+        <label>Min connections</label>
+        <input type="number" className="num" placeholder="e.g. 500" value={minConn} onChange={(e) => setMinConn(e.target.value)} />
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
@@ -210,6 +374,8 @@ export function StaffTab({ enums, countryOpts }) {
             {meta && <span className="hint">page {meta.page}{meta.total_pages ? ` / ${meta.total_pages}` : ""}</span>}
             {meta && (meta.total_pages ? page < meta.total_pages : rows.length > 0) &&
               <button className="ghost sm" disabled={busy} onClick={() => fetchPage(page + 1)}>Next →</button>}
+            <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
+            <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="staff" />
           </>} />
       </main>
@@ -229,7 +395,8 @@ export function WaterfallTab({ seed }) {
   const cols = [
     { key: "company", label: "Company" }, { key: "full_name", label: "Name" }, { key: "title", label: "Title" },
     { key: "icp_tier", label: "Tier", pill: true, pillClass: () => "manual_review" },
-    { key: "ranking", label: "Rank" }, { key: "linkedin_url", label: "LinkedIn", link: true },
+    { key: "ranking", label: "Rank" }, { key: "email", label: "Email" },
+    { key: "linkedin_url", label: "LinkedIn", link: true },
   ];
   const go = () => run(async () => {
     const r = await api.waterfall({
@@ -269,6 +436,8 @@ export function WaterfallTab({ seed }) {
           empty="Add target companies + a cascade, then Run."
           toolbar={<>
             <button className="run" disabled={busy || !splitList(urls).length} onClick={go}>🌊 Run waterfall</button>
+            <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
+            <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="waterfall" />
           </>} />
       </main>

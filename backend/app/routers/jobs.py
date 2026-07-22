@@ -2,13 +2,44 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
+import json
+import os
+import re
+import tempfile
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
 
-from ..jobs import manager
+from ..jobs import JOBS_DIR, manager
 from ..models import RunConfig
+from ..sheets import CANONICAL_HEADER
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
+
+# The 7 lead tabs, in workbook order (Run_Status is a funnel, not leads).
+_LEAD_TABS = ["ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
+              "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"]
+
+
+def _load_run_leads(job_id: str) -> list[dict]:
+    """Every routed lead for a finished/interrupted run (persisted to <job>/leads.jsonl)."""
+    path = JOBS_DIR / job_id / "leads.jsonl"
+    if not path.exists():
+        raise HTTPException(404, "no downloadable leads for this run "
+                                 "(it predates per-run workbooks, or hasn't delivered any rows yet)")
+    rows: list[dict] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+def _fname(job_id: str, ext: str) -> str:
+    meta = manager.get(job_id) or {}
+    label = re.sub(r"[^A-Za-z0-9_-]+", "-", (meta.get("campaign") or "").strip()) or job_id
+    return f"leads-{label}-{job_id[:8]}.{ext}"
 
 
 @router.post("")
@@ -49,3 +80,48 @@ async def resume_job(job_id: str) -> dict:
 @router.get("")
 async def list_jobs() -> dict:
     return {"jobs": manager.list()}
+
+
+@router.get("/{job_id}/export.xlsx")
+async def export_run_xlsx(job_id: str):
+    """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
+    overwritten by later runs. This is the per-run deliverable Tim asked to keep."""
+    from openpyxl import Workbook
+    rows = _load_run_leads(job_id)
+    by_tab: dict[str, list[dict]] = {}
+    for r in rows:
+        by_tab.setdefault(r.get("_tab", "Raw_Leads"), []).append(r)
+    wb = Workbook()
+    wb.remove(wb.active)
+    for tab in _LEAD_TABS:
+        trows = by_tab.get(tab)
+        if not trows:
+            continue
+        ws = wb.create_sheet(tab[:31])
+        ws.append(CANONICAL_HEADER)
+        ws.freeze_panes = "A2"
+        for r in trows:
+            ws.append([r.get(c, "") for c in CANONICAL_HEADER])
+    if not wb.sheetnames:                       # every tab empty — still hand back a valid file
+        wb.create_sheet("Leads").append(CANONICAL_HEADER)
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    wb.save(path)
+    return FileResponse(path, filename=_fname(job_id, "xlsx"),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@router.get("/{job_id}/export.csv")
+async def export_run_csv(job_id: str):
+    """Download this run's leads as one CSV (tab in the first column)."""
+    rows = _load_run_leads(job_id)
+    cols = ["_tab", *CANONICAL_HEADER]
+    buf = io.StringIO()
+    buf.write("﻿")                              # UTF-8 BOM for Excel
+    w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow({c: r.get(c, "") for c in cols})
+    buf.seek(0)
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{_fname(job_id, "csv")}"'})
