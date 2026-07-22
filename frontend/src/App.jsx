@@ -560,40 +560,8 @@ export default function App() {
           )}
           {err && <div className="err">{err}</div>}
 
-          <PeoplePreview buildFilters={buildFilters} />
-
-          {estimate && (
-            <div className="card">
-              {estimate.type === "title" ? (
-                <div className="tam">Title-match: <b>{estimate.pct_now}%</b> hold the title <b>now</b> ({estimate.now}/{estimate.sampled} sampled) → ≈ <b>{Number(estimate.extrapolated_now).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} current-role.</div>
-              ) : (
-                <div className="tam">Tenure: <b>{estimate.pct_new}%</b> new in role ({estimate.new}/{estimate.sampled}; {estimate.too_long} too-long, {estimate.unknown} unknown) → ≈ <b>{Number(estimate.extrapolated_new).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} new-in-role.</div>
-              )}
-            </div>
-          )}
-
-          {tam && (
-            <div className="card">
-              <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
-              {tam.industries_unmatched?.length > 0 && (
-                <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so they were <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown so they map to Blitz (otherwise the count is inflated).</div>
-              )}
-              {tam.industries_matched?.length > 0 && (
-                <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
-              )}
-              {tam.sample.length > 0 ? (
-                <table><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Country</th><th>ICP</th></tr></thead>
-                  <tbody>{tam.sample.map((s, i) => (
-                    <tr key={i}><td>{s.full_name}</td><td>{s.title}</td><td>{s.company}</td><td>{s.country}</td>
-                      <td><span className={`pill ${s.icp_status}`}>{s.icp_status}</span></td></tr>
-                  ))}</tbody></table>
-              ) : <div className="muted">No sample rows (0 matches or filters too narrow).</div>}
-            </div>
-          )}
-
-
           {job && (
-            <div className="card">
+            <div className="card jobcard">
               <div className="jobhdr">Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</div>
               <div className="jobstats">
                 fetched {job.collected ?? 0} · delivered {job.delivered ?? 0}{job.goal ? ` / ${job.goal}` : ""}
@@ -629,6 +597,38 @@ export default function App() {
               )}
             </div>
           )}
+
+          <PeoplePreview buildFilters={buildFilters} />
+
+          {estimate && (
+            <div className="card">
+              {estimate.type === "title" ? (
+                <div className="tam">Title-match: <b>{estimate.pct_now}%</b> hold the title <b>now</b> ({estimate.now}/{estimate.sampled} sampled) → ≈ <b>{Number(estimate.extrapolated_now).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} current-role.</div>
+              ) : (
+                <div className="tam">Tenure: <b>{estimate.pct_new}%</b> new in role ({estimate.new}/{estimate.sampled}; {estimate.too_long} too-long, {estimate.unknown} unknown) → ≈ <b>{Number(estimate.extrapolated_new).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} new-in-role.</div>
+              )}
+            </div>
+          )}
+
+          {tam && (
+            <div className="card">
+              <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
+              {tam.industries_unmatched?.length > 0 && (
+                <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so they were <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown so they map to Blitz (otherwise the count is inflated).</div>
+              )}
+              {tam.industries_matched?.length > 0 && (
+                <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
+              )}
+              {tam.sample.length > 0 ? (
+                <table><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Country</th><th>ICP</th></tr></thead>
+                  <tbody>{tam.sample.map((s, i) => (
+                    <tr key={i}><td>{s.full_name}</td><td>{s.title}</td><td>{s.company}</td><td>{s.country}</td>
+                      <td><span className={`pill ${s.icp_status}`}>{s.icp_status}</span></td></tr>
+                  ))}</tbody></table>
+              ) : <div className="muted">No sample rows (0 matches or filters too narrow).</div>}
+            </div>
+          )}
+
 
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
           </>)}

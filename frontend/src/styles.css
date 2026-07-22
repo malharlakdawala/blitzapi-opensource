@@ -58,6 +58,7 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 
 .rowactions { display: flex; gap: 6px; flex-wrap: wrap; }
 .preview-wrap { margin-bottom: 12px; }
+.jobcard { border-left: 3px solid var(--accent); }
 .clientsel { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border);
   background: var(--panel2); color: var(--text); font-size: 13px; }
 
