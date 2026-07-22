@@ -6,7 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .config import get_settings
-from .routers import clients, domains, jobs, meta, presets, search
+from .routers import (account, clients, companies, domains, estimate, export, jobs, lookups, meta,
+                      presets, search, staff, waterfall)
 
 settings = get_settings()
 
@@ -70,3 +71,10 @@ app.include_router(jobs.router)
 app.include_router(presets.router)
 app.include_router(clients.router)
 app.include_router(domains.router)
+app.include_router(companies.router)
+app.include_router(staff.router)
+app.include_router(waterfall.router)
+app.include_router(lookups.router)
+app.include_router(account.router)
+app.include_router(estimate.router)
+app.include_router(export.router)

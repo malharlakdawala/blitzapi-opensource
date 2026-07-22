@@ -112,9 +112,12 @@ class RunConfig(BaseModel):
     client: str = ""                                             # for DNC + used-lead memory
     skip_used: bool = False                                      # skip vs tag previously-used leads
     reveal_emails: bool = True                                   # gate Blitz email enrich (credits)
+    enrich_phones: bool = False                                  # Blitz phone enrich (US-only, ~5 credits); may 422 if no package
     enrich_company: bool = True
     enrich_colleagues: bool = True
     recover_emails: bool = True                                 # synthesize+verify first.last@domain for no-email passers
+    enforce_tenure: bool = False                                # "new in role" — drop/set-aside by job_start_date
+    tenure_max_days: int = 365                                   # within N days = new-in-role
     exclude_associations: bool = True                           # drop associations/foundations/NGOs (Tim 2026-06-19)
     max_per_company: int = 0                                    # cap passed leads/company (0 = OFF = unlimited); opt-in only. Plan §7: no per-company cap by default — a low cap silently gutted a 5k pull to 40. Auto-off in domain mode too.
     client_blocklists: list[str] = Field(default_factory=list)   # DNC lists to apply
@@ -138,3 +141,55 @@ class CountResult(BaseModel):
     # industry-filter transparency (Brent: a mistyped industry must never be silently dropped)
     industries_matched: list[str] = Field(default_factory=list)
     industries_unmatched: list[str] = Field(default_factory=list)
+
+
+class CompanyCountResult(BaseModel):
+    total_results: int
+    sample: list[dict] = Field(default_factory=list)
+    industries_matched: list[str] = Field(default_factory=list)
+    industries_unmatched: list[str] = Field(default_factory=list)
+
+
+# ----------------------------------------------------------------- Company Staff (employee finder)
+class EmployeeFinderQuery(BaseModel):
+    company_linkedin_url: str = ""
+    domain: str = ""                                             # resolved to a company URL server-side if given
+    job_levels: list[str] = Field(default_factory=list)
+    job_functions: list[str] = Field(default_factory=list)
+    countries: list[str] = Field(default_factory=list)
+    sales_regions: list[str] = Field(default_factory=list)
+    min_connections: Optional[int] = None
+    page: int = 1
+    max_results: int = 50
+
+
+# ----------------------------------------------------------------- Waterfall ICP
+class CascadeStep(BaseModel):
+    include_title: list[str] = Field(default_factory=list)
+    exclude_title: list[str] = Field(default_factory=list)
+    include_headline_search: bool = False
+
+
+class WaterfallQuery(BaseModel):
+    company_linkedin_urls: list[str] = Field(default_factory=list)
+    cascade: list[CascadeStep] = Field(default_factory=list)
+    max_results: int = 50
+
+
+# ----------------------------------------------------------------- Lookups (one-off enrichment)
+# kind -> required param keys (drives the UI form + server validation)
+LOOKUP_KINDS: dict[str, list[str]] = {
+    "email": ["person_linkedin_url"],
+    "phone": ["person_linkedin_url"],
+    "company": ["company_linkedin_url"],
+    "domain-to-linkedin": ["domain"],
+    "linkedin-to-domain": ["company_linkedin_url"],
+    "email-to-person": ["email"],
+    "phone-to-person": ["phone"],
+    "company-distribution-by-country": ["company_linkedin_url"],
+    "company-distribution-by-department": ["company_linkedin_url"],
+}
+
+
+class LookupRequest(BaseModel):
+    params: dict = Field(default_factory=dict)

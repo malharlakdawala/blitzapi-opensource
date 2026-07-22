@@ -73,17 +73,19 @@ class BlitzClient:
     async def __aexit__(self, *exc):
         await self.aclose()
 
-    async def _call(self, path: str, body: dict, tries: int = 4) -> dict:
+    async def _request(self, method: str, path: str, body: Optional[dict] = None, tries: int = 4) -> dict:
+        """Rate-limited Blitz call with retry/backoff on 429/5xx (4xx surfaced, not retried).
+        Shared by POST (`_call`) and GET (`_get`) so every endpoint gets the same limiter + retry."""
         url = f"{self.base_url}/{path.lstrip('/')}"
         last: Optional[Exception] = None
         for attempt in range(1, tries + 1):
             try:
                 async with self._limiter:
-                    resp = await self._client.post(url, json=body)
+                    resp = await self._client.request(method, url, json=body if body is not None else None)
                 if resp.status_code == 429 or resp.status_code >= 500:
                     raise BlitzError(resp.status_code, f"Blitz {resp.status_code}: {resp.text[:200]}")
                 if resp.status_code >= 400:
-                    # 4xx (e.g. 422) is deterministic — do not retry, surface it
+                    # 4xx (e.g. 422 = param error / package not enabled) is deterministic — surface it
                     raise BlitzError(resp.status_code, f"Blitz {resp.status_code}: {resp.text[:300]}")
                 return resp.json()
             except (httpx.TransportError, BlitzError) as e:
@@ -94,6 +96,12 @@ class BlitzClient:
                 if attempt < tries:
                     await asyncio.sleep(1.5 * attempt)
         raise BlitzError(None, f"Blitz call failed after {tries} tries: {last}")
+
+    async def _call(self, path: str, body: dict, tries: int = 4) -> dict:
+        return await self._request("POST", path, body, tries)
+
+    async def _get(self, path: str, tries: int = 2) -> dict:
+        return await self._request("GET", path, None, tries)
 
     # ---------------------------------------------------------------- body builder
     @staticmethod
@@ -177,6 +185,62 @@ class BlitzClient:
                 "company": {"name": {"include": [name]}}}
         r = await self._call("search/companies", body, tries=2)
         return r.get("results") or []
+
+    # ---------------------------------------------------------------- Companies mode
+    async def search_companies_filtered(self, f: SearchFilter, *, max_results: int = MAX_RESULTS,
+                                        cursor: Optional[str] = None) -> dict:
+        """Firmographic company search. CRITICAL: filters MUST nest under `company` (top-level
+        firmographics are silently ignored by Blitz). Reuses `_build_company_filter`."""
+        body: dict[str, Any] = {"max_results": min(max_results, MAX_RESULTS),
+                                "company": _build_company_filter(f.company, None)}
+        if cursor:
+            body["cursor"] = cursor
+        return await self._call("search/companies", body)
+
+    async def count_companies(self, f: SearchFilter) -> int:
+        resp = await self.search_companies_filtered(f, max_results=1)
+        return int(resp.get("total_results") or 0)
+
+    # ---------------------------------------------------------------- Company Staff (employee finder)
+    async def employee_finder(self, *, company_linkedin_url: str, job_level: Optional[list] = None,
+                              job_function: Optional[list] = None, country_code: Optional[list] = None,
+                              sales_region: Optional[list] = None, min_connections_count: Optional[int] = None,
+                              max_results: int = MAX_RESULTS, page: int = 1) -> dict:
+        """Staff at a company. PAGE-based pagination (page/total_pages), NOT cursor."""
+        body: dict[str, Any] = {"company_linkedin_url": company_linkedin_url,
+                                "max_results": min(max_results, MAX_RESULTS), "page": max(1, page)}
+        if job_level:
+            body["job_level"] = job_level
+        if job_function:
+            body["job_function"] = job_function
+        if country_code:
+            body["country_code"] = [c.upper() for c in country_code]
+        if sales_region:
+            body["sales_region"] = sales_region
+        if min_connections_count:
+            body["min_connections_count"] = min_connections_count
+        return await self._call("search/employee-finder", body)
+
+    # ---------------------------------------------------------------- Waterfall ICP
+    async def waterfall_icp(self, *, company_linkedin_url: str, cascade: list[dict],
+                            max_results: int = MAX_RESULTS) -> dict:
+        """Tiered decision-maker cascade for ONE company. cascade = ordered
+        [{include_title:[], exclude_title:[], include_headline_search:bool}]."""
+        body = {"company_linkedin_url": company_linkedin_url,
+                "cascade": cascade, "max_results": min(max_results, MAX_RESULTS)}
+        return await self._call("search/waterfall-icp-keyword", body)
+
+    # ---------------------------------------------------------------- one-off enrichment
+    async def enrich_phone(self, person_linkedin_url: str) -> dict:
+        return await self._call("enrichment/phone", {"person_linkedin_url": person_linkedin_url}, tries=2)
+
+    async def enrichment(self, kind: str, body: dict) -> dict:
+        """Thin dispatcher for the Lookups tools: /v2/enrichment/{kind}."""
+        return await self._call(f"enrichment/{kind}", body, tries=2)
+
+    async def account_key_info(self) -> dict:
+        """Plan + remaining credits + rate limit (GET)."""
+        return await self._get("account/key-info")
 
 
 # ---------------------------------------------------------------- helpers

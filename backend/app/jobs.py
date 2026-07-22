@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
 from .blocklist import BlocklistFilter
-from .clients import load_used, record_used
+from .clients import DncFilter, load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
 from .currentrole import title_match_label
 from .enrich import (derive_website, domain_match, is_free_mail, name_match, pattern_candidates,
@@ -125,6 +125,7 @@ def _flatten(r: dict) -> dict:
         "linkedin_url": r.get("linkedin_url"),
         "country": loc.get("country_code"), "city": loc.get("city"),
         "headline": r.get("headline"),
+        "job_start_date": e0.get("start_date") or e0.get("job_start_date") or r.get("job_start_date"),
     }
 
 
@@ -282,9 +283,11 @@ class JobManager:
                 meta["status"] = "running"
                 # reads the blocklist Google Sheet (blocking gspread) -> thread so it can't stall health checks
                 blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
+                dnc = DncFilter(cfg.client, cfg.client_blocklists)   # per-client file DNC (emails + domains)
                 used = load_used(cfg.client) if cfg.client else {}
                 meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
-                                             "blocklist_domains": blk.size})
+                                             "blocklist_domains": blk.size,
+                                             "blocked_domain_dnc": 0, "blocked_email": 0})
 
                 urls = cfg.filters.company.linkedin_urls
                 shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
@@ -327,9 +330,9 @@ class JobManager:
                         break
                     if state["collected"] >= raw_cap or state["pages"] >= 800:
                         break
-                    chunk = await self._collect_chunk(job_id, cfg, blk, shards, state, seen, CHUNK, raw_cap)
+                    chunk = await self._collect_chunk(job_id, cfg, blk, dnc, shards, state, seen, CHUNK, raw_cap)
                     if chunk:
-                        leads = await self._process(job_id, cfg, chunk, used)
+                        leads = await self._process(job_id, cfg, chunk, used, dnc)
                         if per_company_cap:
                             leads = self._apply_company_cap(state, leads, per_company_cap)
                         buckets = self._route(leads)
@@ -384,7 +387,7 @@ class JobManager:
                 _CANCEL.discard(job_id)               # clear the flag whatever the outcome
                 self._save(job_id)
 
-    async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter,
+    async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter, dnc: DncFilter,
                              shards: list, state: dict, seen: set, chunk_target: int,
                              raw_cap: int) -> list[dict]:
         """Fetch up to `chunk_target` NEW leads from the current cursor/shard, streaming raw rows to
@@ -413,8 +416,12 @@ class JobManager:
                         if key and key in seen:
                             continue
                         exp0 = (r.get("experiences") or [{}])[0] or {}
-                        if blk.blocks_domain(exp0.get("company_domain") or ""):
+                        cdom = exp0.get("company_domain") or ""
+                        if blk.blocks_domain(cdom):
                             meta["filtered"]["blocked_domain"] += 1
+                            continue
+                        if dnc.blocks_domain(cdom):          # per-client DNC domain — drop before credits
+                            meta["filtered"]["blocked_domain_dnc"] += 1
                             continue
                         # surname-variant dedup (Tim: "Hope Kitterman" == "Hope Kitterman-Sinac" at the
                         # same company) — key on first name + primary surname segment + company.
@@ -442,7 +449,7 @@ class JobManager:
         return new
 
     async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
-                       used: dict) -> list[dict]:
+                       used: dict, dnc: DncFilter) -> list[dict]:
         """ICP-score FIRST (title/location — no enrichment needed), then enrich ONLY the deliverable
         (passed/manual) leads. A 20k search that passes ~2k does ~2k enrich calls, not 20k —
         big speed + credit win, since ICP-pass is independent of email."""
@@ -506,6 +513,15 @@ class JobManager:
             self._save(job_id)
             await self._batch_normalize(llm, cfg, deliverable)
         self._apply_social_proof(cfg, leads)
+
+        # 3d) per-client DNC email removal (email unknown until now) — blank + mark not sendable
+        if dnc.emails:
+            for lead in deliverable:
+                if lead.get("email") and dnc.blocks_email(lead["email"]):
+                    lead["email"] = ""
+                    lead["sendable"] = False
+                    lead["blitz_email_status"] = "dnc_removed"
+                    meta["filtered"]["blocked_email"] += 1
 
         # 4) post-fetch filters (exact size / keywords-exclude / cities) — Manual_Review exempt
         out: list[dict] = []
@@ -582,6 +598,13 @@ class JobManager:
         lead["email"] = email
         lead["blitz_email_status"] = "found" if email else "not_found"
         lead["email_source"] = "blitz" if email else ""
+        # 2b) phone reveal (optional; US-only; 422 if the plan lacks the phone package — never fatal)
+        if cfg.enrich_phones and lead.get("linkedin_url"):
+            try:
+                pr = await blitz.enrich_phone(lead["linkedin_url"])
+                lead["phone"] = pr.get("phone") or pr.get("phone_number") or ""
+            except Exception:  # noqa: BLE001 — no package / not found; leave phone blank
+                pass
         # 3) website + audit
         lead["website"] = derive_website(lead.get("website", ""), email, lead.get("company", ""))
         lead["domain_match"] = domain_match(email, lead.get("company", ""), lead.get("website", "")) if email else "no"
@@ -804,6 +827,25 @@ class JobManager:
             lead["icp_status"] = "manual_review"
             lead["icp_check"] = "MANUAL_REVIEW: title matched a PAST role, not current — needs confirmation"
 
+        # Tenure / "new in role" — Blitz has no server-side filter; computed from job_start_date.
+        # Always surface Time in Role; enforce only when cfg.enforce_tenure. Unknown start =
+        # set-aside to Manual_Review (never silently dropped); too-long = Failed. Routes via the
+        # existing Failed/Manual tabs (like only_current_role), so counts stay consistent on resume.
+        from .tenure import tenure_days, time_in_role_label
+        _tdays = tenure_days(lead.get("job_start_date"))
+        lead["time_in_role"] = time_in_role_label(_tdays)
+        if cfg.enforce_tenure and lead.get("_passed"):
+            if _tdays is None:
+                lead["_passed"] = False
+                lead["_manual"] = True
+                lead["icp_status"] = "manual_review"
+                lead["icp_check"] = "MANUAL_REVIEW: no start date on file — Needs Tenure Confirmation"
+            elif _tdays > cfg.tenure_max_days:
+                lead["_passed"] = False
+                lead["_manual"] = False
+                lead["icp_status"] = "failed"
+                lead["icp_check"] = f"FAILED: in role {lead['time_in_role']} (> {cfg.tenure_max_days}d — not new in role)"
+
     @staticmethod
     def _apply_company_cap(state: dict, leads: list[dict], cap: int) -> list[dict]:
         """Keep at most `cap` PASSED leads per company across the whole run, most senior + sendable
@@ -847,6 +889,8 @@ class JobManager:
             "Manual review": c.get("Manual_Review", 0),
             "Failed ICP": c.get("ICP_Failed_With_Email", 0) + c.get("ICP_Failed_Without_Email", 0),
             "Dropped - blocklist": f.get("blocked_domain", 0),
+            "Dropped - client DNC domain": f.get("blocked_domain_dnc", 0),
+            "Removed - client DNC email": f.get("blocked_email", 0),
             "Dropped - already used": f.get("skipped_used", 0),
             "Dropped - post-fetch filter": f.get("post_fetch_dropped", 0),
             "Dropped - per-company cap": state.get("capped", 0),
