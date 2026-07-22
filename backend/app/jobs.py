@@ -421,6 +421,7 @@ class JobManager:
                     resp = await blitz.search_people(cfg.filters, max_results=page_size,
                                                      cursor=state["cursor"], company_url_shard=shard)
                     rows = resp.get("results") or []
+                    added = 0
                     for r in rows:
                         key = (r.get("linkedin_url") or "").lower()
                         if key and key in seen:
@@ -445,12 +446,19 @@ class JobManager:
                         fh.write(json.dumps(r) + "\n")            # raw streamed to disk for resume
                         new.append(_flatten(r))
                         state["collected"] += 1
+                        added += 1
                     state["pages"] += 1
                     inner_pages += 1
                     state["cursor"] = resp.get("cursor")
-                    if not state["cursor"] or not rows:           # this shard drained -> advance
+                    # No-progress guard: a page that returned rows but 0 NEW leads means the pool is
+                    # recycling duplicates. After 3 straight such pages, treat the shard as drained
+                    # rather than grinding cursor pages (that were re-serving people we already have)
+                    # up to the 800-page ceiling. Resets whenever a page yields something new.
+                    state["stall"] = state.get("stall", 0) + 1 if (rows and added == 0) else 0
+                    if not state["cursor"] or not rows or state["stall"] >= 3:  # drained / empty / recycling
                         state["shard_idx"] += 1
                         state["cursor"] = None
+                        state["stall"] = 0
                         if state["shard_idx"] >= len(shards):
                             state["exhausted"] = True
                             break
