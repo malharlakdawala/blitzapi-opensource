@@ -602,7 +602,13 @@ export default function App() {
                 <div className="pbar"><div className="pfill" style={{ width: Math.min(100, Math.round(((job.delivered || 0) / job.goal) * 100)) + "%" }} /></div>
               )}
               {job.status === "done" && job.goal > 0 && (job.delivered ?? 0) < job.goal && (
-                <div className="okmsg">🟢 Pool exhausted — delivered <b>{job.delivered ?? 0}</b> of {job.goal} requested (no more unique matches for these filters; not an error).</div>
+                job.stop_reason === "pool_exhausted" ? (
+                  <div className="okmsg">🟢 Pool exhausted — the search returned every matching person ({(job.collected ?? 0).toLocaleString()} fetched); <b>{job.delivered ?? 0}</b> were verified-sendable. Widen the filters for more.</div>
+                ) : (
+                  <div className="okmsg" style={{ background: "rgba(59,130,246,.1)", color: "#9dc0ff", borderColor: "rgba(59,130,246,.3)" }}>
+                    ℹ Reached the fetch cap — pulled <b>{(job.collected ?? 0).toLocaleString()}</b> raw at a {job.collected ? Math.round(((job.delivered || 0) / job.collected) * 100) : 0}% verified-sendable rate, so it delivered <b>{job.delivered ?? 0}</b> of {job.goal}. Far more match these filters — raise the <b>Leads</b> target (it fetches several× to hit sendable goals) or widen filters to lift the yield.
+                  </div>
+                )
               )}
               {job.error && <div className="err">{job.error}</div>}
               {job.summary && (

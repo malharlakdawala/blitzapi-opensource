@@ -388,6 +388,20 @@ class JobManager:
                 self._save_state(job_id, state)
                 meta["counts"] = state["counts"]
                 meta["summary"] = summary
+                # Why did the run stop? (so the UI explains "pool exhausted" vs "low yield" honestly)
+                if cancelled:
+                    reason = "cancelled"
+                elif state["delivered"] >= cfg.goal:
+                    reason = "goal_met"
+                elif state["exhausted"]:
+                    reason = "pool_exhausted"
+                elif state["pages"] >= 800:
+                    reason = "page_cap"
+                elif state["collected"] >= raw_cap:
+                    reason = "fetch_cap"
+                else:
+                    reason = "complete"
+                meta["stop_reason"] = reason
                 meta["status"] = "cancelled" if cancelled else "done"
                 meta["phase"] = "cancelled" if cancelled else "done"
             except Exception as e:  # noqa: BLE001 — surface loudly, never silent-empty
