@@ -570,10 +570,10 @@ export default function App() {
               <span className="step">Step 1 · size &amp; sample</span>
               <div className="estrow">
                 <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
+                <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
                 <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
                 <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
               </div>
-              <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
             {/* Right (where it was): the costly pull action, kept away from the check buttons */}
