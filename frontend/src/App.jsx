@@ -593,7 +593,13 @@ export default function App() {
 
           {job && (
             <div className={`card jobcard ${job.status === "done" ? "done" : job.status === "error" ? "errored" : ""}`}>
-              <div className="jobhdr">Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</div>
+              <div className="jobhdr" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span>Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</span>
+                {["done", "cancelled", "error"].includes(job.status) && (
+                  <button className="ghost sm" title="Dismiss this report (it stays in the Pulls tab)"
+                    onClick={() => { setJob(null); try { localStorage.removeItem("activeJobId"); } catch { /* private mode */ } }}>✕ Dismiss</button>
+                )}
+              </div>
               <div className="jobstats">
                 fetched {job.collected ?? 0} · delivered {job.delivered ?? 0}{job.goal ? ` / ${job.goal}` : ""}
                 {job.summary?.["Chunks done"] != null && ` · chunk ${job.summary["Chunks done"]}`}
