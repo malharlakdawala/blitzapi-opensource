@@ -669,13 +669,6 @@ export default function App() {
               {tam.industries_matched?.length > 0 && (
                 <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
               )}
-              {tam.sample?.length > 0 ? (
-                <table><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Country</th><th>ICP</th></tr></thead>
-                  <tbody>{tam.sample.map((s, i) => (
-                    <tr key={i}><td>{s.full_name}</td><td>{s.title}</td><td>{s.company}</td><td>{s.country}</td>
-                      <td><span className={`pill ${s.icp_status}`}>{s.icp_status}</span></td></tr>
-                  ))}</tbody></table>
-              ) : <div className="muted">No sample rows (0 matches or filters too narrow).</div>}
             </div>
           )}
 
