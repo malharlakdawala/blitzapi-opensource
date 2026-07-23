@@ -383,12 +383,9 @@ class JobManager:
                     if tab not in state["counts"]:
                         await asyncio.to_thread(out.write_tab, tab, [])
                 summary = self._run_summary(job_id, cfg, state, "CANCELLED" if cancelled else "COMPLETE")
-                await asyncio.to_thread(out.write_run_status, summary)
-                state["done"] = True
-                self._save_state(job_id, state)
-                meta["counts"] = state["counts"]
-                meta["summary"] = summary
-                # Why did the run stop? (so the UI explains "pool exhausted" vs "low yield" honestly)
+                # Why did the run stop? (so the UI explains "pool exhausted" vs "low yield" honestly).
+                # Stored INSIDE summary because that dict survives the DB round-trip (manager.get reads
+                # a fixed column set from the DB; a bare meta key would be dropped).
                 if cancelled:
                     reason = "cancelled"
                 elif state["delivered"] >= cfg.goal:
@@ -401,6 +398,12 @@ class JobManager:
                     reason = "fetch_cap"
                 else:
                     reason = "complete"
+                summary["stop_reason"] = reason
+                await asyncio.to_thread(out.write_run_status, summary)
+                state["done"] = True
+                self._save_state(job_id, state)
+                meta["counts"] = state["counts"]
+                meta["summary"] = summary
                 meta["stop_reason"] = reason
                 meta["status"] = "cancelled" if cancelled else "done"
                 meta["phase"] = "cancelled" if cancelled else "done"
