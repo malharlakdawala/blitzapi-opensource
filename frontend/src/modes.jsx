@@ -149,7 +149,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
       } catch { /* DNC fetch failed — show all rather than hide */ }
     }
     setRows(leads);
-    setNote(`${leads.length} shown · ${res.icp_passed} ICP-passed${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
+    setNote(`${res.icp_passed} ICP-passed${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
   });
 
   // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
