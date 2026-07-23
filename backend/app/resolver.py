@@ -12,6 +12,7 @@ binding a domain to the wrong company — a bad guess just fails to match and is
 """
 from __future__ import annotations
 
+import httpx
 import wordninja
 
 from .enrich import normalize_domain
@@ -63,6 +64,28 @@ def _norm_name(s: str) -> str:
     return "".join(ch for ch in (s or "").lower() if ch.isalnum())
 
 
+async def _probe_redirect(d: str) -> str | None:
+    """Follow HTTP redirects for a bare domain; return the final domain if it differs (e.g. a
+    rebrand/acquisition where oldname.com -> newname.com, or shop.x -> x). Best-effort: any network
+    error returns None so resolution proceeds unchanged. Runs on the server, not in tests/sandbox."""
+    target = normalize_domain(d)
+    if not target:
+        return None
+    for scheme in ("https://", "http://"):
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=6.0,
+                                         headers={"User-Agent": "Mozilla/5.0 (compatible; ICPBot/1.0)"}) as cli:
+                resp = await cli.get(scheme + target)
+                host = resp.url.host or ""
+                if host.startswith("www."):
+                    host = host[4:]
+                final = normalize_domain(host)
+                return final if (final and final != target) else None
+        except Exception:  # noqa: BLE001 — network hiccup / DNS / TLS -> just skip the probe
+            continue
+    return None
+
+
 async def resolve_one(blitz, d: str) -> dict:
     """Resolve a domain to a company LinkedIn URL.
 
@@ -80,11 +103,28 @@ async def resolve_one(blitz, d: str) -> dict:
     except Exception:  # noqa: BLE001
         pass
 
+    # 1b) redirect probe: the site may redirect to a different domain (rebrand/acquisition, or
+    #     shop.x -> x that Blitz doesn't index). Retry domain-to-linkedin on the destination.
+    final = await _probe_redirect(d)
+    if final and final != normalize_domain(d):
+        try:
+            r = await blitz.domain_to_linkedin(final)
+            if r.get("found") and r.get("company_linkedin_url"):
+                return {"domain": d, "company_linkedin_url": r["company_linkedin_url"],
+                        "company_name": r.get("company_name"), "method": "domain-to-linkedin",
+                        "note": f"followed redirect {d} -> {final}"}
+        except Exception:  # noqa: BLE001
+            pass
+
     # 2) fallback: company name search. Accept auto only on an exact/subdomain website match;
     #    else remember a name-exact brand hit as a suggestion (needs user confirmation).
+    #    Also try name candidates from the redirect destination, if any.
     core = _norm_name(domain_core(d))
+    cands = name_candidates(d)
+    if final and final != normalize_domain(d):
+        cands += [c for c in name_candidates(final) if c not in cands]
     suggestion: dict | None = None
-    for nm in name_candidates(d):
+    for nm in cands:
         try:
             results = await blitz.search_companies(nm, max_results=25)
         except Exception:  # noqa: BLE001
@@ -92,7 +132,8 @@ async def resolve_one(blitz, d: str) -> dict:
         for c in results:
             if not c.get("linkedin_url"):
                 continue
-            if _domain_matches(c.get("website") or "", d):
+            website = c.get("website") or ""
+            if _domain_matches(website, d) or (final and _domain_matches(website, final)):
                 return {"domain": d, "company_linkedin_url": c["linkedin_url"],
                         "company_name": c.get("name"), "method": "name-search"}
             if suggestion is None and _norm_name(c.get("name")) == core:

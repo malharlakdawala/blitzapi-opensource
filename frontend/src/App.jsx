@@ -484,7 +484,20 @@ export default function App() {
                 ))}
               </div>
             )}
-            {unresolved.length > 0 && (<p className="muted">Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</p>)}
+            {unresolved.length > 0 && (
+              <div className="muted" style={{ marginTop: 6 }}>
+                <div>Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</div>
+                <div className="rowactions" style={{ marginTop: 6 }}>
+                  <button className="ghost sm" onClick={() => { navigator.clipboard?.writeText(unresolved.join("\n")); toast(`Copied ${unresolved.length} domain${unresolved.length === 1 ? "" : "s"}`, "success"); }}>Copy {unresolved.length}</button>
+                  <button className="ghost sm" onClick={() => {
+                    const csv = "﻿domain\n" + unresolved.map((d) => `"${String(d).replace(/"/g, '""')}"`).join("\n");
+                    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+                    const a = document.createElement("a"); a.href = url; a.download = "unresolved-domains.csv"; document.body.appendChild(a); a.click();
+                    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500); toast("Downloaded unresolved-domains.csv", "success");
+                  }}>Download CSV</button>
+                </div>
+              </div>
+            )}
             <label>Company LinkedIn URLs (direct)</label>
             <textarea rows={2} placeholder="https://linkedin.com/company/acme" value={f.company_urls} onChange={(e) => set("company_urls", e.target.value)} />
           </Sec>
@@ -617,7 +630,7 @@ export default function App() {
             </div>
           )}
 
-          <PeoplePreview buildFilters={buildFilters} />
+          <PeoplePreview buildFilters={buildFilters} client={client} />
 
           {estimate && (
             <div className="card">
@@ -697,7 +710,7 @@ export default function App() {
           <CompaniesTab enums={enums} countryOpts={countryOpts}
             onSendToWaterfall={(urls) => { setWaterfallSeed(urls); setTab("waterfall"); }} />
         )}
-        {tab === "staff" && <StaffTab enums={enums} countryOpts={countryOpts} />}
+        {tab === "staff" && <StaffTab enums={enums} countryOpts={countryOpts} client={client} />}
         {tab === "waterfall" && <WaterfallTab seed={waterfallSeed} />}
         {tab === "lookups" && <LookupsTab />}
       </div>

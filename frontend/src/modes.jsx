@@ -123,7 +123,7 @@ const PREVIEW_EXPORT_COLS = [
   "linkedin_url", "company_linkedin_url", "headline", "icp_status",
 ];
 
-export function PeoplePreview({ buildFilters }) {
+export function PeoplePreview({ buildFilters, client }) {
   const { busy, err, run } = useRun();
   const [rows, setRows] = useState([]);
   const [limit, setLimit] = useState(25);
@@ -137,8 +137,19 @@ export function PeoplePreview({ buildFilters }) {
 
   const doSearch = (lim) => run(async () => {
     const res = await api.search(buildFilters(), lim);
-    setRows(norm(res.leads));
-    setNote(`${res.count} shown · ${res.icp_passed} ICP-passed`);
+    let leads = norm(res.leads);
+    let blocked = 0;
+    if (client) {              // apply the client's DNC domains to the preview too (like Brent)
+      try {
+        const d = await api.getDnc(client);
+        const dom = new Set((d.domains || []).map((x) => String(x).toLowerCase()));
+        const before = leads.length;
+        leads = leads.filter((l) => !dom.has(String(l.company_domain || "").toLowerCase()));
+        blocked = before - leads.length;
+      } catch { /* DNC fetch failed — show all rather than hide */ }
+    }
+    setRows(leads);
+    setNote(`${leads.length} shown · ${res.icp_passed} ICP-passed${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
   });
 
   // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
@@ -324,7 +335,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
 }
 
 // ---------------------------------------------------------------- Company Staff
-export function StaffTab({ enums, countryOpts }) {
+export function StaffTab({ enums, countryOpts, client }) {
   const { busy, err, run } = useRun();
   const [company, setCompany] = useState("");
   const [levels, setLevels] = useState([]);
@@ -336,6 +347,17 @@ export function StaffTab({ enums, countryOpts }) {
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
   const fetchPage = (p) => run(async () => {
+    // DNC pre-check: if this company's domain is on the client's do-not-contact list, block the search.
+    if (client && !company.startsWith("http") && company.trim()) {
+      const dom = company.trim().toLowerCase();
+      try {
+        const d = await api.getDnc(client);
+        if ((d.domains || []).map((x) => String(x).toLowerCase()).includes(dom)) {
+          toast(`${dom} is on ${client}'s do-not-contact list — search blocked.`, "error");
+          return;
+        }
+      } catch { /* DNC unavailable — proceed */ }
+    }
     const r = await api.employeeFinder({
       company_linkedin_url: company.startsWith("http") ? company.trim() : "",
       domain: company.startsWith("http") ? "" : company.trim(),
