@@ -566,7 +566,6 @@ export default function App() {
           )}
           {/* Row 1 — size/sample checks, fixed order, never wraps (scrolls if ever too narrow) */}
           <div className="actionrow">
-            <span className="step">Step 1 · size &amp; sample</span>
             <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
             <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title NOW vs. only in a past role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match</button>
             <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure</button>
