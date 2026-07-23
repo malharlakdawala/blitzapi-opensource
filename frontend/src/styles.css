@@ -298,9 +298,12 @@ header { background: linear-gradient(90deg, #0d1119 0%, #121b2e 100%);
 .toolbar { align-items: center; }
 .toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-/* Step 1: row of Check TAM + estimators on top, Preview matches below; Run pull stays far right */
-.checkstack { flex-direction: column; align-items: flex-start; gap: 8px; }
-.estrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+/* Two fixed action rows that never wrap: checks on top, pull (right-aligned) below.
+   nowrap keeps every button in its position; overflow-x scrolls instead of wrapping if ever too narrow. */
+.actionrow { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; overflow-x: auto;
+  margin-bottom: 10px; padding-bottom: 2px; }
+.actionrow > button, .actionrow > .goal, .actionrow > .step { flex: none; }
+.pullrow { justify-content: flex-end; }
 
 /* ---- search-mode tabs (Companies/Staff/Waterfall/Lookups) share the People layout ---- */
 .mode { display: flex; flex: 1; min-height: 0; }
