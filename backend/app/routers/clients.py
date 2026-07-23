@@ -27,6 +27,11 @@ async def create(body: NameIn) -> dict:
     return clients.create_client(body.name)
 
 
+@router.delete("/{client}")
+async def delete(client: str) -> dict:
+    return clients.delete_client(client)
+
+
 @router.get("/{client}/dnc")
 async def get_dnc(client: str) -> dict:
     return clients.get_dnc(client)

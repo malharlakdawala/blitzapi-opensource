@@ -47,6 +47,17 @@ def create_client(name: str) -> dict:
     return {"name": name}
 
 
+def delete_client(name: str) -> dict:
+    """Remove a client from the list and delete its DNC file (used-lead memory lives in the DB)."""
+    _ensure()
+    clients = [c for c in list_clients() if c.get("name") != name]
+    _CLIENTS_FILE.write_text(json.dumps(clients, indent=2), encoding="utf-8")
+    p = _dnc_path(name)
+    if p.exists():
+        p.unlink()
+    return {"deleted": name, "clients": clients}
+
+
 # ---------------------------------------------------------------- DNC
 def _dnc_path(client: str) -> Path:
     return _CLIENTS_DIR / f"{_slug(client)}.dnc.json"
