@@ -564,29 +564,29 @@ export default function App() {
           {filterIssues.length === 0 && _postFetch.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
             <div className="okmsg" style={{ marginBottom: 12 }}>✓ Filters validated — every enum-bound filter maps to Blitz.</div>
           )}
-          {/* Step 1 — cheap, safe preview/size actions, kept together and away from Run pull */}
-          <div className="toolbar checkbar">
-            <div className="toolbar-left">
+          <div className="toolbar">
+            {/* Left: cheap size/sample actions, stacked in rows */}
+            <div className="toolbar-left checkstack">
               <span className="step">Step 1 · size &amp; sample</span>
               <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM"}</button>
               <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
-              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
-              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
+              <div className="estrow">
+                <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
+                <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
+              </div>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
-          </div>
-
-          {/* Step 2 — the costly action, on its own separated row so it can't be hit by accident */}
-          <div className="pullbar">
-            <span className="step">Step 2 · pull leads</span>
-            <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
-            <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
-            <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
-            {job && ["queued", "running", "cancelling"].includes(job.status) && (
-              <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
-                {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
-              </button>
-            )}
+            {/* Right (where it was): the costly pull action, kept away from the check buttons */}
+            <div className="toolbar-right">
+              <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+              <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
+              <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+              {job && ["queued", "running", "cancelling"].includes(job.status) && (
+                <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
+                  {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
+                </button>
+              )}
+            </div>
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
