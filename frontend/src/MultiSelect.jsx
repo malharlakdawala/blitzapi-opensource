@@ -12,9 +12,24 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
 
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return opts.filter((o) => !selected.has(o.value)).slice(0, max);
-    return opts
-      .filter((o) => !selected.has(o.value) && o.label.toLowerCase().includes(s))
+    const avail = opts.filter((o) => !selected.has(o.value));
+    if (!s) return avail.slice(0, max);
+    // Rank so the intended match wins: exact code/label > name prefix > code prefix > substring.
+    // (Fixes "nl" selecting "Finland" — which merely CONTAINS "nl" — over "Netherlands (NL)".)
+    const rank = (o) => {
+      const label = o.label.toLowerCase();
+      const val = String(o.value).toLowerCase();
+      if (val === s || label === s) return 0;
+      if (label.startsWith(s)) return 1;
+      if (val.startsWith(s)) return 2;
+      if (label.includes(s)) return 3;
+      return 99;
+    };
+    return avail
+      .map((o) => [rank(o), o])
+      .filter(([r]) => r < 99)
+      .sort((a, b) => a[0] - b[0] || a[1].label.localeCompare(b[1].label))
+      .map(([, o]) => o)
       .slice(0, max);
   }, [q, opts, value]);
 
@@ -51,7 +66,9 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     const t = q.trim();
     if (!t) return;
     if (/[\n,;]/.test(t)) return addMany(t);
-    const ex = opts.find((o) => o.label.toLowerCase() === t.toLowerCase());  // prefer an exact option
+    // prefer an exact option — by label OR by value/code (so blurring on "nl" commits "NL")
+    const lt = t.toLowerCase();
+    const ex = opts.find((o) => o.label.toLowerCase() === lt || String(o.value).toLowerCase() === lt);
     addMany(ex ? ex.value : t);
   };
 
