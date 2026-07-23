@@ -59,6 +59,9 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .rowactions { display: flex; gap: 6px; flex-wrap: wrap; }
 .preview-wrap { margin-bottom: 12px; }
 .jobcard { border-left: 3px solid var(--accent); }
+.jobcard.done { border-left-color: var(--green); }
+.jobcard.errored { border-left-color: #f0616d; }
+.fitem.zero { opacity: .38; }
 
 /* Toasts (bottom-right, auto-dismiss, click to close) */
 .toaster { position: fixed; right: 18px; bottom: 18px; z-index: 200;

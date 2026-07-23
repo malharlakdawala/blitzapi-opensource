@@ -360,7 +360,6 @@ export default function App() {
           </select>
           <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
-          {health && <span className={`badge ${health.blitz_configured ? "" : "bad"}`}>{health.blitz_configured ? "Blitz ✓" : "Blitz ✗"} · {health.llm_model}</span>}
           <CreditsBadge />
         </div>
       </header>
@@ -566,7 +565,7 @@ export default function App() {
           )}
           <div className="toolbar">
             <div className="toolbar-left">
-              <span className="step">Step 1 — preview</span>
+              <span className="step">Audience size</span>
               <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
               <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
               <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
@@ -593,7 +592,7 @@ export default function App() {
           {err && <div className="err">{err}</div>}
 
           {job && (
-            <div className="card jobcard">
+            <div className={`card jobcard ${job.status === "done" ? "done" : job.status === "error" ? "errored" : ""}`}>
               <div className="jobhdr">Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</div>
               <div className="jobstats">
                 fetched {job.collected ?? 0} · delivered {job.delivered ?? 0}{job.goal ? ` / ${job.goal}` : ""}
@@ -601,6 +600,9 @@ export default function App() {
               </div>
               {job.status === "running" && job.goal > 0 && (
                 <div className="pbar"><div className="pfill" style={{ width: Math.min(100, Math.round(((job.delivered || 0) / job.goal) * 100)) + "%" }} /></div>
+              )}
+              {job.status === "done" && job.goal > 0 && (job.delivered ?? 0) < job.goal && (
+                <div className="okmsg">🟢 Pool exhausted — delivered <b>{job.delivered ?? 0}</b> of {job.goal} requested (no more unique matches for these filters; not an error).</div>
               )}
               {job.error && <div className="err">{job.error}</div>}
               {job.summary && (
@@ -610,7 +612,7 @@ export default function App() {
                     ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
                     ["Dropped: filters", "Dropped - post-fetch filter"], ["Dropped: cap", "Dropped - per-company cap"]]
                     .map(([label, key]) => (
-                      <div className="fitem" key={key}><span className="fnum">{job.summary[key] ?? 0}</span><span className="flabel">{label}</span></div>
+                      <div className={`fitem${(job.summary[key] ?? 0) === 0 ? " zero" : ""}`} key={key}><span className="fnum">{job.summary[key] ?? 0}</span><span className="flabel">{label}</span></div>
                     ))}
                 </div>
               )}

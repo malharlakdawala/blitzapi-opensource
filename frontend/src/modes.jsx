@@ -199,7 +199,7 @@ export function PeoplePreview({ buildFilters, client }) {
     <div className="preview-wrap">
       <div className="toolbar" style={{ marginBottom: 10 }}>
         <div className="toolbar-left">
-          <span className="step">Live preview</span>
+          <span className="step">Sample &amp; enrich</span>
           <button className="primary" disabled={busy} onClick={() => { setLimit(25); doSearch(25); }}>{busy ? "Loading…" : "🔎 Preview matches"}</button>
           <span className="hint">samples live results (costs 1 credit/enrich) — the pull below writes to Sheets</span>
           {note && <span className="hint">· {note}</span>}
