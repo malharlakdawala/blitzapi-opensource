@@ -298,6 +298,10 @@ header { background: linear-gradient(90deg, #0d1119 0%, #121b2e 100%);
 .toolbar { align-items: center; }
 .toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.checkbar { margin-bottom: 10px; }
+/* Step 2 (Run pull) on its own separated row so the costly action isn't hit by accident */
+.pullbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+  padding: 10px 14px; border: 1px dashed var(--border2); border-radius: 10px; background: rgba(34,197,94,.05); }
 
 /* ---- search-mode tabs (Companies/Staff/Waterfall/Lookups) share the People layout ---- */
 .mode { display: flex; flex: 1; min-height: 0; }
