@@ -13,20 +13,23 @@ router = APIRouter(prefix="/api", tags=["waterfall"])
 
 
 def _wf_view(c: dict) -> dict:
-    exps = c.get("experiences") or [{}]
+    # waterfall-icp-keyword nests the profile under "person" and keeps icp/ranking at the top level;
+    # fall back to a flat object in case the shape ever changes.
+    p = c.get("person") or c
+    exps = p.get("experiences") or [{}]
     exp0 = exps[0] or {}
-    loc = c.get("location") or {}
+    loc = p.get("location") or {}
     return {
-        "full_name": c.get("full_name") or f"{c.get('first_name','')} {c.get('last_name','')}".strip(),
-        "first_name": c.get("first_name"),
-        "last_name": c.get("last_name"),
-        "title": exp0.get("job_title") or c.get("headline"),
-        "headline": c.get("headline"),
+        "full_name": p.get("full_name") or f"{p.get('first_name','')} {p.get('last_name','')}".strip(),
+        "first_name": p.get("first_name"),
+        "last_name": p.get("last_name"),
+        "title": exp0.get("job_title") or p.get("headline"),
+        "headline": p.get("headline"),
         "company": exp0.get("company_name"),
         "icp_tier": c.get("icp") or c.get("icp_tier") or c.get("tier"),
         "ranking": c.get("ranking") or c.get("rank"),
         "country": loc.get("country_code"),
-        "linkedin_url": c.get("linkedin_url"),
+        "linkedin_url": p.get("linkedin_url"),
         "company_linkedin_url": exp0.get("company_linkedin_url"),
     }
 
