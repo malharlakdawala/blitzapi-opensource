@@ -43,3 +43,9 @@ New folder/
 
 # Local notes / client materials (sensitive — keep out of the repo)
 docs_notes/
+
+# Playwright MCP / test artifacts
+.playwright-mcp/
+*-test.png
+ui-polish.png
+stop-reason-exhausted.png
