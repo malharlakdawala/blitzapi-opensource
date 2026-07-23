@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, download } from "./api.js";
+import { toast } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 
 const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
@@ -11,7 +12,7 @@ function useRun() {
   const [err, setErr] = useState("");
   const run = async (fn) => {
     setErr(""); setBusy(true);
-    try { return await fn(); } catch (e) { setErr(String(e.message || e)); }
+    try { return await fn(); } catch (e) { const m = String(e.message || e); setErr(m); toast(m, "error"); }
     finally { setBusy(false); }
   };
   return { busy, err, setErr, run };
@@ -63,8 +64,8 @@ function ResultsTable({ title, columns, rows, toolbar, busy, empty }) {
 
 const ExportBtns = ({ rows, cols, tab }) => rows.length > 0 && (
   <>
-    <button className="ghost sm" onClick={() => download("/api/export/csv", { body: { rows, columns: cols, tab }, filename: tab + ".csv" })}>⬇ CSV</button>
-    <button className="ghost sm" onClick={() => download("/api/export/xlsx", { body: { rows, columns: cols, tab }, filename: tab + ".xlsx" })}>⬇ XLSX</button>
+    <button className="ghost sm" onClick={() => download("/api/export/csv", { body: { rows, columns: cols, tab }, filename: tab + ".csv" }).then(() => toast(`Exported ${rows.length} rows to CSV`, "success")).catch((e) => toast(String(e.message || e), "error"))}>⬇ CSV</button>
+    <button className="ghost sm" onClick={() => download("/api/export/xlsx", { body: { rows, columns: cols, tab }, filename: tab + ".xlsx" }).then(() => toast(`Exported ${rows.length} rows to XLSX`, "success")).catch((e) => toast(String(e.message || e), "error"))}>⬇ XLSX</button>
   </>
 );
 
@@ -83,6 +84,7 @@ async function enrichPersonRows(rows, setRows, kind) {
       done++; setRows([...next]);
     } catch { /* skip one row */ }
   }
+  toast(`Enriched ${done} ${kind}${done === 1 ? "" : "s"}`, "success");
   return done;
 }
 async function enrichCompanyForRows(rows, setRows) {
@@ -98,6 +100,7 @@ async function enrichCompanyForRows(rows, setRows) {
       done++; setRows([...next]);
     } catch { /* skip */ }
   }
+  toast(`Company info added for ${done}/${urls.length}`, "success");
   return done;
 }
 

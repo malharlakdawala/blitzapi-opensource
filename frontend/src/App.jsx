@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, downloadGet } from "./api.js";
+import { toast, Toaster } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview } from "./modes.jsx";
 
@@ -71,18 +72,21 @@ export default function App() {
     await api.createClient(name.trim());
     await loadClients();
     setClient(name.trim());
+    toast(`Client "${name.trim()}" added`, "success");
   });
   const openDnc = () => run("dnc", async () => {
-    if (!client) return setErr("Pick a client first — the DNC list is per client.");
+    if (!client) { toast("Pick a client first — the DNC list is per client.", "error"); return; }
     setDnc(await api.getDnc(client)); setDncOpen(true);
   });
   const addDnc = () => run("dnc", async () => {
     if (!dncInput.trim()) return;
-    setDnc(await api.addDnc(client, splitList(dncInput))); setDncInput("");
+    const d = await api.addDnc(client, splitList(dncInput)); setDnc(d); setDncInput("");
+    toast(`DNC updated — ${d.emails.length} emails · ${d.domains.length} domains`, "success");
   });
   const clearDnc = () => run("dnc", async () => {
     if (!window.confirm(`Clear the entire DNC list for ${client}?`)) return;
     setDnc(await api.clearDnc(client));
+    toast("DNC list cleared", "success");
   });
   const [health, setHealth] = useState(null);
   const [waking, setWaking] = useState(false);
@@ -238,7 +242,7 @@ export default function App() {
   async function run(label, fn) {
     setErr(""); setBusy(label);
     try { return await fn(); }
-    catch (e) { setErr(String(e.message || e)); }
+    catch (e) { const m = String(e.message || e); setErr(m); toast(m, "error"); }
     finally { setBusy(""); }
   }
 
@@ -264,14 +268,20 @@ export default function App() {
       try {
         const m = await api.jobStatus(job_id);
         setJob(m);
-        if (["done", "error", "cancelled"].includes(m.status)) { clearInterval(poll); loadRuns(); }
+        if (["done", "error", "cancelled"].includes(m.status)) {
+          clearInterval(poll); loadRuns();
+          const sendable = m.counts?.ICP_Passed_With_Email ?? 0;
+          if (m.status === "done") toast(`Pull complete — ${sendable.toLocaleString()} sendable. Download the workbook to keep a copy.`, "success");
+          else if (m.status === "error") toast(`Pull errored: ${m.error || "see run card"}`, "error");
+          else toast("Pull cancelled — delivered leads were kept.", "info");
+        }
       } catch { /* transient (e.g. cold start) — keep polling */ }
     }, 3000);
   };
 
   const startPull = () => run("pull", async () => {
     // Force-fit is optional — when empty, every lead is classified "Fallback" server-side.
-    if (!spFallback.trim()) return setErr("Social proof (fallback) is required before running a pull.");
+    if (!spFallback.trim()) { toast("Social proof (fallback) is required before running a pull.", "error"); return; }
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
       max_per_company: Number(maxPerCompany) || 0,
@@ -284,6 +294,7 @@ export default function App() {
     try { localStorage.setItem("activeJobId", job_id); } catch { /* private mode */ }
     setJob({ id: job_id, status: "queued" });
     watchJob(job_id);
+    toast(`Pull started — ${Number(goal).toLocaleString()} leads · runs on the server`, "success");
   });
 
   const stopPull = () => run("stop", async () => {
@@ -293,9 +304,10 @@ export default function App() {
   });
 
   const savePreset = () => run("preset", async () => {
-    if (!presetName) return setErr("Enter a preset name");
+    if (!presetName) { toast("Enter a preset name", "error"); return; }
     await api.savePreset(presetName, buildFilters());
     setPresets((await api.listPresets()).presets);
+    toast(`Preset "${presetName}" saved`, "success");
   });
 
   const loadPreset = (name) => run("preset", async () => {
@@ -335,6 +347,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Toaster />
       <header>
         <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
         <div className="topfields">
@@ -353,9 +366,15 @@ export default function App() {
       </header>
 
       <nav className="tabbar">
-        {TABS.map((t) => (
-          <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => setTab(t.id)}>{t.label}</button>
-        ))}
+        {TABS.map((t) => {
+          const running = t.id === "pulls" && (["queued", "running", "cancelling"].includes(job?.status)
+            || runs.some((r) => ["queued", "running", "cancelling"].includes(r.status)));
+          return (
+            <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => setTab(t.id)}>
+              {t.label}{running && <span className="runningdot" title="a pull is running" />}
+            </button>
+          );
+        })}
       </nav>
 
       <div className="body">
@@ -535,9 +554,9 @@ export default function App() {
           <div className="toolbar">
             <div className="toolbar-left">
               <span className="step">Step 1 — preview</span>
-              <button className="primary" disabled={busy} onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
-              <button className="ghost sm" disabled={busy} onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
-              <button className="ghost sm" disabled={busy} onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
+              <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
+              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
+              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
             <div className="toolbar-right">
