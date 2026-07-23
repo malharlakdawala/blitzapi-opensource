@@ -631,7 +631,7 @@ export default function App() {
                 : <code>{job.location}</code>}</div>}
               {["done", "cancelled", "error"].includes(job.status) && (
                 <div className="loc">
-                  <button className="ghost sm" onClick={() => run("dl", () => downloadGet(`/api/jobs/${job.id}/export.xlsx`, `leads-${campaign || job.id.slice(0, 8)}.xlsx`))}>⬇ Download this run's workbook</button>
+                  <button className="ghost sm" onClick={() => run("dl", () => downloadGet(`/api/jobs/${job.id}/export.xlsx`, `leads-${job.campaign || job.id.slice(0, 8)}.xlsx`))}>⬇ Download this run's workbook</button>
                   <span className="hint">keep a copy — the Google Sheet holds only the latest run</span>
                 </div>
               )}
