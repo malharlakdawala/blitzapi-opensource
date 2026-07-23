@@ -123,8 +123,9 @@ const PREVIEW_EXPORT_COLS = [
   "linkedin_url", "company_linkedin_url", "headline", "icp_status",
 ];
 
-export function PeoplePreview({ buildFilters, client }) {
+export function PeoplePreview({ buildFilters, client, onActivate }) {
   const { busy, err, run } = useRun();
+  const activate = () => onActivate && onActivate();   // bring the preview to the top when it's used
   const [rows, setRows] = useState([]);
   const [limit, setLimit] = useState(25);
   const [note, setNote] = useState("");
@@ -136,6 +137,7 @@ export function PeoplePreview({ buildFilters, client }) {
   }));
 
   const doSearch = (lim) => run(async () => {
+    activate();
     const res = await api.search(buildFilters(), lim);
     let leads = norm(res.leads);
     let blocked = 0;
@@ -154,6 +156,7 @@ export function PeoplePreview({ buildFilters, client }) {
 
   // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
   const enrich = (kind) => run(async () => {
+    activate();
     const next = [...rows]; let done = 0;
     for (const r of next) {
       if (!r.linkedin_url) continue;
@@ -170,6 +173,7 @@ export function PeoplePreview({ buildFilters, client }) {
   });
 
   const enrichCompany = () => run(async () => {
+    activate();
     const next = [...rows];
     const urls = [...new Set(next.filter((r) => r.company_linkedin_url && !r.industry).map((r) => r.company_linkedin_url))];
     let done = 0;

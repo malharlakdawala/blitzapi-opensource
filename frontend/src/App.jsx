@@ -117,6 +117,7 @@ export default function App() {
   const [enforceTenure, setEnforceTenure] = useState(false);
   const [tenureDays, setTenureDays] = useState(365);
   const [estimate, setEstimate] = useState(null);
+  const [lastAction, setLastAction] = useState("count");   // "count" (TAM/estimate) vs "preview" — whichever ran last renders on top
   const [err, setErr] = useState("");
 
   const parseSpMap = (s) => {
@@ -246,7 +247,7 @@ export default function App() {
     finally { setBusy(""); }
   }
 
-  const checkTam = () => run("tam", async () => setTam(await api.count(buildFilters())));
+  const checkTam = () => { setLastAction("count"); return run("tam", async () => setTam(await api.count(buildFilters()))); };
 
   const resolveDomains = () => run("domains", async () => {
     const r = await api.resolveDomains(splitList(f.domains));
@@ -567,8 +568,8 @@ export default function App() {
             <div className="toolbar-left">
               <span className="step">Audience size</span>
               <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
-              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
-              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
+              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => { setLastAction("count"); run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) })); }}>📐 Title-match impact</button>
+              <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => { setLastAction("count"); run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) })); }}>🗓 Tenure impact</button>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
             <div className="toolbar-right">
@@ -644,6 +645,8 @@ export default function App() {
             </div>
           )}
 
+          <div className="resultflow">
+          <div className="rf" style={{ order: lastAction === "preview" ? 2 : 1 }}>
           {estimate && (
             <div className="card">
               {estimate.type === "title" ? (
@@ -673,7 +676,11 @@ export default function App() {
             </div>
           )}
 
-          <PeoplePreview buildFilters={buildFilters} client={client} />
+          </div>
+          <div className="rf" style={{ order: lastAction === "preview" ? 1 : 2 }}>
+          <PeoplePreview buildFilters={buildFilters} client={client} onActivate={() => setLastAction("preview")} />
+          </div>
+          </div>
 
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
           </>)}
