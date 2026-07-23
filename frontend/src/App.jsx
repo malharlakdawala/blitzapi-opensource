@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, downloadGet } from "./api.js";
 import { toast, Toaster } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
@@ -117,6 +117,7 @@ export default function App() {
   const [enforceTenure, setEnforceTenure] = useState(false);
   const [tenureDays, setTenureDays] = useState(365);
   const [estimate, setEstimate] = useState(null);
+  const previewRef = useRef(null);   // lets the top-toolbar "Preview matches" button trigger the preview below
   const [err, setErr] = useState("");
 
   const parseSpMap = (s) => {
@@ -569,10 +570,8 @@ export default function App() {
               <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
               <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title now vs. only in the past — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match impact</button>
               <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure impact</button>
-              {tam && <span className="res-chip" title="Total audience size">TAM <b>{tam.total_results.toLocaleString()}</b></span>}
-              {estimate && <span className="res-chip">{estimate.type === "title"
-                ? `📐 ${estimate.pct_now}% hold now (~${Number(estimate.extrapolated_now).toLocaleString()})`
-                : `🗓 ${estimate.pct_new}% new in role (~${Number(estimate.extrapolated_new).toLocaleString()})`}</span>}
+              <span className="step">Sample</span>
+              <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
               {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
             </div>
             <div className="toolbar-right">
@@ -648,13 +647,31 @@ export default function App() {
             </div>
           )}
 
-          {tam?.industries_unmatched?.length > 0 && (
-            <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown (otherwise the count is inflated).</div>
+          {estimate && (
+            <div className="card">
+              {estimate.type === "title" ? (
+                <div className="tam">Title-match: <b>{estimate.pct_now}%</b> hold the title <b>now</b> ({estimate.now}/{estimate.sampled} sampled) → ≈ <b>{Number(estimate.extrapolated_now).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} current-role.</div>
+              ) : (
+                <div className="tam">Tenure: <b>{estimate.pct_new}%</b> new in role ({estimate.new}/{estimate.sampled}; {estimate.too_long} too-long, {estimate.unknown} unknown) → ≈ <b>{Number(estimate.extrapolated_new).toLocaleString()}</b> of {Number(estimate.total_results).toLocaleString()} new-in-role.</div>
+              )}
+            </div>
           )}
 
-          <PeoplePreview buildFilters={buildFilters} client={client} />
+          {tam && (
+            <div className="card">
+              <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
+              {tam.industries_unmatched?.length > 0 && (
+                <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so they were <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown so they map to Blitz (otherwise the count is inflated).</div>
+              )}
+              {tam.industries_matched?.length > 0 && (
+                <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
+              )}
+            </div>
+          )}
 
-          {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
+          <PeoplePreview ref={previewRef} buildFilters={buildFilters} client={client} />
+
+          {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> or <b>Preview matches</b> to size and sample your audience.</div>}
           </>)}
 
           {tab === "pulls" && err && <div className="err">{err}</div>}

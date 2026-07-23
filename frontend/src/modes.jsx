@@ -123,9 +123,8 @@ const PREVIEW_EXPORT_COLS = [
   "linkedin_url", "company_linkedin_url", "headline", "icp_status",
 ];
 
-export function PeoplePreview({ buildFilters, client, onActivate }) {
+export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilters, client }, ref) {
   const { busy, err, run } = useRun();
-  const activate = () => onActivate && onActivate();   // bring the preview to the top when it's used
   const [rows, setRows] = useState([]);
   const [limit, setLimit] = useState(25);
   const [note, setNote] = useState("");
@@ -137,7 +136,6 @@ export function PeoplePreview({ buildFilters, client, onActivate }) {
   }));
 
   const doSearch = (lim) => run(async () => {
-    activate();
     const res = await api.search(buildFilters(), lim);
     let leads = norm(res.leads);
     let blocked = 0;
@@ -154,9 +152,11 @@ export function PeoplePreview({ buildFilters, client, onActivate }) {
     setNote(`${leads.length} shown · ${res.icp_passed} ICP-passed${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
   });
 
+  // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
+  React.useImperativeHandle(ref, () => ({ preview: () => { setLimit(25); doSearch(25); } }));
+
   // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
   const enrich = (kind) => run(async () => {
-    activate();
     const next = [...rows]; let done = 0;
     for (const r of next) {
       if (!r.linkedin_url) continue;
@@ -173,7 +173,6 @@ export function PeoplePreview({ buildFilters, client, onActivate }) {
   });
 
   const enrichCompany = () => run(async () => {
-    activate();
     const next = [...rows];
     const urls = [...new Set(next.filter((r) => r.company_linkedin_url && !r.industry).map((r) => r.company_linkedin_url))];
     let done = 0;
@@ -201,22 +200,14 @@ export function PeoplePreview({ buildFilters, client, onActivate }) {
 
   return (
     <div className="preview-wrap">
-      <div className="toolbar" style={{ marginBottom: 10 }}>
-        <div className="toolbar-left">
-          <span className="step">Sample &amp; enrich</span>
-          <button className="primary" disabled={busy} onClick={() => { setLimit(25); doSearch(25); }}>{busy ? "Loading…" : "🔎 Preview matches"}</button>
-          <span className="hint">samples live results (costs 1 credit/enrich) — the pull below writes to Sheets</span>
-          {note && <span className="hint">· {note}</span>}
-        </div>
-      </div>
       {err && <div className="err">{err}</div>}
       {(rows.length > 0 || busy) && (
-        <ResultsTable title="Preview" columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
+        <ResultsTable title={note ? `Sample & enrich — ${note}` : "Sample & enrich"} columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
           empty="No matches — adjust filters and preview again." />
       )}
     </div>
   );
-}
+});
 
 // Blitz returns remaining_credits as a number OR the string "unlimited" — never Number() it blindly.
 function fmtCredits(c) {
