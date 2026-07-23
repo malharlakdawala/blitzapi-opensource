@@ -644,8 +644,6 @@ export default function App() {
             </div>
           )}
 
-          <PeoplePreview buildFilters={buildFilters} client={client} />
-
           {estimate && (
             <div className="card">
               {estimate.type === "title" ? (
@@ -675,6 +673,7 @@ export default function App() {
             </div>
           )}
 
+          <PeoplePreview buildFilters={buildFilters} client={client} />
 
           {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> to see your audience before running a pull.</div>}
           </>)}
