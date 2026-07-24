@@ -285,13 +285,16 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
         <label>Industries (exclude)</label>
         <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude…" />
-        <label>Company size (buckets)</label>
+        <label>LinkedIn size bracket <span className="hint">matches Blitz Prospector</span></label>
         <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
-        <label>Exact size range</label>
+        <label>Exact headcount <span className="hint">stricter — actual employee count</span></label>
         <div className="row">
           <input type="number" className="num" placeholder="min e.g. 10" value={f.emp_min} onChange={(e) => set("emp_min", e.target.value)} />
           <input type="number" className="num" placeholder="max e.g. 200" value={f.emp_max} onChange={(e) => set("emp_max", e.target.value)} />
         </div>
+        {f.employee_ranges.length > 0 && (f.emp_min || f.emp_max) && (
+          <div className="warn">⚠ Using both narrows to these brackets <b>and</b> headcount {f.emp_min || "?"}–{f.emp_max || "?"} — fewer than either alone.</div>
+        )}
         <label>Keywords (include)</label>
         <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
         <label>Keywords (exclude)</label>

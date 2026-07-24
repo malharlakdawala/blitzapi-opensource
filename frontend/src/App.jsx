@@ -414,10 +414,13 @@ export default function App() {
 
           <div className="grouphdr">Company filters</div>
           <Sec title="Company size">
-            <label>Preset buckets</label>
+            <label>LinkedIn size bracket <span className="hint">how Blitz groups size — matches Blitz Prospector</span></label>
             <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
-            <label>Exact range <span className="hint">recommended — e.g. 10 to 200</span></label>
+            <label>Exact headcount <span className="hint">stricter — filters on actual employee count</span></label>
             <div className="row">{numF("emp_min", "min e.g. 10")}{numF("emp_max", "max e.g. 200")}</div>
+            {f.employee_ranges.length > 0 && (f.emp_min || f.emp_max) && (
+              <div className="warn">⚠ Using both narrows to companies in these brackets <b>and</b> with headcount {f.emp_min || "?"}–{f.emp_max || "?"} — fewer than either alone. Use just one to match a simple size window.</div>
+            )}
           </Sec>
 
           <Sec title="Industry">
