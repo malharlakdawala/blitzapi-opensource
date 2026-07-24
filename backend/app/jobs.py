@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
 from datetime import datetime, timezone
+
+log = logging.getLogger("icp")
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
 from .blocklist import BlocklistFilter
@@ -354,13 +357,16 @@ class JobManager:
                             for tab, rows in buckets.items():
                                 if rows:
                                     out_rows = [lead_to_row(l) for l in rows]
-                                    await asyncio.to_thread(out.write_tab, tab, out_rows)
-                                    state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
+                                    # Durable-first: persist to leads.jsonl (the per-run workbook source)
+                                    # and count from here BEFORE touching Google Sheets — so a Sheets
+                                    # hiccup can never lose data or kill the run.
                                     for row in out_rows:
                                         lf.write(json.dumps({"_tab": tab, **row}) + "\n")
+                                    state["counts"][tab] = state["counts"].get(tab, 0) + len(rows)
+                                    await self._safe_sheet(out.write_tab, state, meta, tab, out_rows)
                         if leads:
-                            await asyncio.to_thread(out.write_tab, "Raw_Leads", [lead_to_row(l) for l in leads])
                             state["counts"]["Raw_Leads"] = state["counts"].get("Raw_Leads", 0) + len(leads)
+                            await self._safe_sheet(out.write_tab, state, meta, "Raw_Leads", [lead_to_row(l) for l in leads])
                         state["delivered"] = state["counts"].get("ICP_Passed_With_Email", 0)
                         state["chunk"] += 1
                         if cfg.client and buckets["ICP_Passed_With_Email"]:
@@ -378,14 +384,14 @@ class JobManager:
                         now = time.time()
                         if now - meta.get("_status_ts", 0) > 45:
                             meta["_status_ts"] = now
-                            await asyncio.to_thread(out.write_run_status, meta["summary"])
+                            await self._safe_sheet(out.write_run_status, state, meta, meta["summary"])
                         self._save(job_id)
 
                 # seed any standard tab that never received rows (so every tab exists with a header)
                 for tab in ("ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
                             "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
                     if tab not in state["counts"]:
-                        await asyncio.to_thread(out.write_tab, tab, [])
+                        await self._safe_sheet(out.write_tab, state, meta, tab, [])
                 summary = self._run_summary(job_id, cfg, state, "CANCELLED" if cancelled else "COMPLETE")
                 # Why did the run stop? (so the UI explains "pool exhausted" vs "low yield" honestly).
                 # Stored INSIDE summary because that dict survives the DB round-trip (manager.get reads
@@ -403,7 +409,7 @@ class JobManager:
                 else:
                     reason = "complete"
                 summary["stop_reason"] = reason
-                await asyncio.to_thread(out.write_run_status, summary)
+                await self._safe_sheet(out.write_run_status, state, meta, summary)
                 state["done"] = True
                 self._save_state(job_id, state)
                 meta["counts"] = state["counts"]
@@ -417,6 +423,18 @@ class JobManager:
             finally:
                 _CANCEL.discard(job_id)               # clear the flag whatever the outcome
                 self._save(job_id)
+
+    async def _safe_sheet(self, fn, state: dict, meta: dict, *args) -> None:
+        """Attempt a Google Sheets write off the event loop. A Sheets failure must NEVER kill a run —
+        the leads are already durable in leads.jsonl (the per-run workbook), so we log it, count it,
+        and keep going. (gspread transient 429/5xx are already retried inside; this catches whatever
+        survives, incl. non-retryable 4xx.)"""
+        try:
+            await asyncio.to_thread(fn, *args)
+        except Exception as e:  # noqa: BLE001
+            state["sheet_errors"] = state.get("sheet_errors", 0) + 1
+            meta["sheet_warn"] = f"{type(e).__name__}: {e}"[:200]
+            log.warning("Google Sheets write failed (run continues; data safe in the workbook): %s", e)
 
     async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter, dnc: DncFilter,
                              shards: list, state: dict, seen: set, chunk_target: int,
@@ -935,6 +953,7 @@ class JobManager:
             "Dropped - already used": f.get("skipped_used", 0),
             "Dropped - post-fetch filter": f.get("post_fetch_dropped", 0),
             "Dropped - per-company cap": state.get("capped", 0),
+            "Sheet write errors (non-fatal — data safe in workbook)": state.get("sheet_errors", 0),
             "Tab counts": c,
             "run_id": job_id,
         }
