@@ -231,14 +231,23 @@ class JobManager:
             pending = db.runs_nonterminal()
         except Exception:  # noqa: BLE001
             pending = []
+        # Single-run system: auto-resume at most ONE run (the most recently updated resumable one).
+        # Resuming every interrupted run would pile them all into the single-run lock and clog the
+        # queue for a long time. The rest are cancelled but keep their checkpoint on disk — a user can
+        # restart any of them on demand via the Resume button in the Pulls tab.
+        resumable = [r for r in pending
+                     if r.get("status") != "cancelling" and self.can_resume(r["id"]) and r.get("config")]
+        resumable.sort(key=lambda r: r.get("updated_at") or r.get("created_at") or 0, reverse=True)
+        keep = resumable[0]["id"] if resumable else None
         for rec in pending:
             jid = rec["id"]
-            if rec.get("status") == "cancelling":
-                # user asked to stop it before the restart — honor that, don't resurrect it
-                db.run_mark(jid, "cancelled", "stopped by user")
-            elif self.can_resume(jid) and rec.get("config"):
+            if jid == keep:
                 self._relaunch(jid, rec)               # rebuild meta + run() resumes from checkpoint
                 resumed += 1
+            elif rec.get("status") == "cancelling":
+                db.run_mark(jid, "cancelled", "stopped by user")
+            elif self.can_resume(jid):
+                db.run_mark(jid, "cancelled", "not auto-resumed on restart (single-run: only the latest resumes — use Resume in Pulls)")
             else:
                 db.run_mark(jid, "cancelled", "interrupted by a server restart (no checkpoint to resume)")
         return resumed

@@ -49,3 +49,5 @@ docs_notes/
 *-test.png
 ui-polish.png
 stop-reason-exhausted.png
+*.png
+*.dark.bak
