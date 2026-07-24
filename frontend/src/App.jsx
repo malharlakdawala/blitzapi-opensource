@@ -100,6 +100,7 @@ export default function App() {
   const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
+  const [selectedPreset, setSelectedPreset] = useState("");
   const [resolvedUrls, setResolvedUrls] = useState([]);
   const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm
   const [rejectedSug, setRejectedSug] = useState([]);   // suggestion domains the user unchecked
@@ -326,6 +327,17 @@ export default function App() {
       hq_sales_regions: pc.hq_sales_regions || [], hq_continents: pc.hq_continents || [],
       only_current_role: p.only_current_role,
     });
+    setSelectedPreset(name);
+    toast(`Preset "${name}" loaded`, "success");
+  });
+
+  const deletePreset = (name) => run("preset", async () => {
+    if (!name) { toast("Pick a preset to delete", "error"); return; }
+    if (!window.confirm(`Delete preset "${name}"? This can't be undone.`)) return;
+    await api.deletePreset(name);
+    setPresets((await api.listPresets()).presets);
+    if (selectedPreset === name) setSelectedPreset("");
+    toast(`Preset "${name}" deleted`, "success");
   });
 
   const Chips = ({ options, sel, onT }) => (
@@ -371,12 +383,19 @@ export default function App() {
       <div className="body">
         {tab === "people" && <aside className="filters">
           <div className="presetbar">
-            <select value="" onChange={(e) => e.target.value && loadPreset(e.target.value)}>
-              <option value="">📁 Load preset…</option>
-              {presets.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-            <input placeholder="save as…" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
-            <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
+            <label className="presetlbl">Saved ICP presets</label>
+            <div className="presetrow">
+              <select value={selectedPreset} onChange={(e) => setSelectedPreset(e.target.value)}>
+                <option value="">— Load a preset —</option>
+                {presets.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <button className="ghost sm" disabled={busy || !selectedPreset} onClick={() => loadPreset(selectedPreset)}>Load</button>
+              <button className="ghost sm danger" disabled={busy || !selectedPreset} onClick={() => deletePreset(selectedPreset)}>Delete</button>
+            </div>
+            <div className="presetrow">
+              <input placeholder="Name this ICP, e.g. Client A CMOs" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+              <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
+            </div>
           </div>
 
           <div className="grouphdr">Person filters</div>

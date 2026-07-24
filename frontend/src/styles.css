@@ -139,9 +139,13 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   background: #e9eef5; border-radius: 5px; padding: 2px 7px; }
 
 /* ---- presets bar ---- */
-.presetbar { display: flex; gap: 6px; margin-bottom: 14px; }
-.presetbar select { flex: 1; }
-.presetbar input { width: 96px; }
+.presetbar { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.presetlbl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.presetrow { display: flex; gap: 6px; }
+.presetrow select, .presetrow input { flex: 1; min-width: 0; }
+.presetrow .ghost.sm { flex: 0 0 auto; }
+.ghost.danger { border-color: rgba(220,38,38,.5); color: #b91c1c; }
+.ghost.danger:hover:not(:disabled) { background: rgba(220,38,38,.08); }
 
 /* ---- chips ---- */
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
