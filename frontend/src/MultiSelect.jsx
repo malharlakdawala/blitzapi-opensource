@@ -10,13 +10,19 @@ const COUNTRY_ALIASES = {
 };
 
 // Searchable multi-select with chips. `options` = array of {value,label} or strings.
-export default function MultiSelect({ options, value, onChange, placeholder = "Search…", max = 40 }) {
+// Fields WITH options (countries, industries) are taxonomy-bound: a typed/pasted token that
+// doesn't resolve to a known value is REJECTED (not added as a chip) and surfaced below — same
+// as Blitz Prospector. Fields with no options (titles, keywords, cities) stay free-text.
+// Pass strict explicitly to override the auto-detect.
+export default function MultiSelect({ options, value, onChange, placeholder = "Search…", max = 40, strict }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [rejected, setRejected] = useState([]);
   const boxRef = useRef(null);
 
   const norm = (o) => (typeof o === "string" ? { value: o, label: o } : o);
   const opts = useMemo(() => options.map(norm), [options]);
+  const isStrict = strict === undefined ? options.length > 0 : strict;
   const selected = new Set(value);
 
   const matches = useMemo(() => {
@@ -42,7 +48,7 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
       .slice(0, max);
   }, [q, opts, value]);
 
-  const add = (v) => { onChange([...value, v]); setQ(""); };
+  const add = (v) => { onChange([...value, v]); setQ(""); setRejected([]); };
   const remove = (v) => onChange(value.filter((x) => x !== v));
   const labelOf = (v) => (opts.find((o) => o.value === v)?.label ?? v);
 
@@ -50,9 +56,11 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   // "United Kingdom, Netherlands, Germany" becomes GB, NL, DE — not raw text that Blitz can't read.
   // Falls back to the raw token (free-entry titles/keywords, or a bad value that then gets flagged).
   const nameOf = (o) => o.label.toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();  // strip "(GB)"
+  // Returns the resolved option value, or null if it can't be matched. In strict (taxonomy) fields
+  // an unmatched token is rejected; in free-text fields the raw token is kept.
   const resolveToken = (tok) => {
     const t = String(tok).trim();
-    if (!t) return "";
+    if (!t) return null;
     const lt = t.toLowerCase();
     let m = opts.find((o) => String(o.value).toLowerCase() === lt || o.label.toLowerCase() === lt);
     if (m) return m.value;
@@ -62,16 +70,23 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     if (alias) { m = opts.find((o) => String(o.value).toLowerCase() === alias); if (m) return m.value; }
     const subs = opts.filter((o) => nameOf(o) === lt || nameOf(o).startsWith(lt));
     if (subs.length === 1) return subs[0].value;                  // unambiguous prefix (safe)
-    return t;                                                     // unknown -> keep raw (gets flagged)
+    return isStrict ? null : t;                                   // strict: reject; free-text: keep raw
   };
 
   // Split a blob into chips on commas / newlines / semicolons and add all (deduped, resolved).
+  // Tokens that don't resolve in a strict field are collected and surfaced, never added silently.
   const addMany = (text) => {
     const parts = String(text).split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
     if (!parts.length) return;
     const merged = [...value];
-    for (const p of parts) { const v = resolveToken(p); if (v && !merged.includes(v)) merged.push(v); }
+    const bad = [];
+    for (const p of parts) {
+      const v = resolveToken(p);
+      if (v == null) { bad.push(p); continue; }
+      if (!merged.includes(v)) merged.push(v);
+    }
     onChange(merged);
+    setRejected(bad);
     setQ("");
   };
 
@@ -80,7 +95,10 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
       e.preventDefault();
       if (/[\n,;]/.test(q)) return addMany(q);           // typed a separated list -> split into chips
       const exact = matches[0];
-      add(exact ? exact.value : resolveToken(q.trim()));  // dropdown match, else resolve name->code
+      if (exact) { add(exact.value); setRejected([]); return; }   // dropdown match wins
+      const v = resolveToken(q.trim());
+      if (v == null) { setRejected([q.trim()]); setQ(""); }       // strict: reject + surface
+      else { add(v); setRejected([]); }
     }
   };
   const onPaste = (e) => {
@@ -116,6 +134,13 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
             <div key={o.value} className="ms-opt"
               onMouseDown={(e) => { e.preventDefault(); add(o.value); }}>{o.label}</div>
           ))}
+        </div>
+      )}
+      {rejected.length > 0 && (
+        <div className="ms-reject">
+          <span>⚠ {rejected.length} didn't match — not added. Check for typos or pick from the dropdown: <b>{rejected.join(", ")}</b></span>
+          <button type="button" className="ms-reject-x" title="Dismiss"
+            onMouseDown={(e) => { e.preventDefault(); setRejected([]); }}>✕</button>
         </div>
       )}
     </div>
