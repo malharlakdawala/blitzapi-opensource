@@ -273,8 +273,7 @@ export default function App() {
   };
 
   const startPull = () => run("pull", async () => {
-    // Force-fit is optional — when empty, every lead is classified "Fallback" server-side.
-    if (!spFallback.trim()) { toast("Social proof (fallback) is required before running a pull.", "error"); return; }
+    // Social proof + force-fit are optional — when empty, the Social Proof column is just blank.
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
       max_per_company: Number(maxPerCompany) || 0,
@@ -523,13 +522,13 @@ export default function App() {
               <div className="hint">Older than this = dropped; no start date = set aside to Manual Review.</div>
             </>)}
           </Sec>
-          <Sec title="🎯 Campaign &amp; enrichment" note="required" open={true}>
+          <Sec title="🎯 Campaign &amp; enrichment" open={true}>
             <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything “Fallback”</span></label>
             <MultiSelect options={[]} value={forcefit} onChange={setForcefit} placeholder="Type a category e.g. SaaS, then Enter" />
-            <label>Social proof per industry <span className="hint">Label = proof, one per line</span></label>
+            <label>Social proof per industry <span className="hint">optional — Label = proof, one per line</span></label>
             <textarea rows={3} placeholder={"Advertising Services = we helped Nike lift replies 3x\nMarketing Services = we scaled ACME to 40% more meetings"} value={spMap} onChange={(e) => setSpMap(e.target.value)} />
-            <label>Social proof fallback <span className="req">*</span></label>
-            <input placeholder="used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
+            <label>Social proof fallback <span className="hint">optional — only used to personalize the message line; leave blank to skip</span></label>
+            <input placeholder="optional — used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
           </Sec>
 
           <Sec title="🚫 Blocklist" note={selBlk.length > 0 ? `${selBlk.length} selected` : ""}>
@@ -572,8 +571,7 @@ export default function App() {
             <span className="step">Step 2 · pull</span>
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
             <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
-            <button className="run" disabled={busy || !spFallback.trim()}
-              title={!spFallback.trim() ? "Add a Social proof (fallback) in the “🎯 Campaign & enrichment” section first" : ""}
+            <button className="run" disabled={busy}
               onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
             {job && ["queued", "running", "cancelling"].includes(job.status) && (
               <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
@@ -581,9 +579,6 @@ export default function App() {
               </button>
             )}
           </div>
-          {!spFallback.trim() && (
-            <div className="warn" style={{ marginBottom: 12 }}>⚠ <b>Run pull</b> needs a <b>Social proof (fallback)</b> — add it in the “🎯 Campaign &amp; enrichment” section below, then Run pull will enable.</div>
-          )}
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
           {(splitList(f.domains).length || splitList(f.company_urls).length) > 0 && (
