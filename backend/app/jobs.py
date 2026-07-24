@@ -339,6 +339,10 @@ class JobManager:
                     chunk = await self._collect_chunk(job_id, cfg, blk, dnc, shards, state, seen, CHUNK, raw_cap)
                     if chunk:
                         leads = await self._process(job_id, cfg, chunk, used, dnc)
+                        # tally catch-all verdicts — leads at catch-all domains (e.g. Google) can't be
+                        # confirmed sendable; surfacing this explains a low/zero sendable count honestly.
+                        state["catch_all"] = state.get("catch_all", 0) + sum(
+                            1 for l in leads if (l.get("verification_status") or "").lower() == "catch_all")
                         if per_company_cap:
                             leads = self._apply_company_cap(state, leads, per_company_cap)
                         buckets = self._route(leads)
@@ -921,6 +925,7 @@ class JobManager:
             "Fetched (raw leads)": state.get("collected", 0),
             "ICP passed (total)": passed_total,
             "Sendable (verified email)": c.get("ICP_Passed_With_Email", 0),
+            "Catch-all (unverifiable domain)": state.get("catch_all", 0),
             "Passed - no/unverified email": c.get("ICP_Passed_Without_Email", 0) + c.get("Recovery_Not_Sendable", 0),
             "Manual review": c.get("Manual_Review", 0),
             "Failed ICP": c.get("ICP_Failed_With_Email", 0) + c.get("ICP_Failed_Without_Email", 0),

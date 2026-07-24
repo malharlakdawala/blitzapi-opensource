@@ -615,10 +615,18 @@ export default function App() {
                   </div>
                 )
               )}
+              {(() => {
+                const ca = job.summary?.["Catch-all (unverifiable domain)"] ?? 0;
+                const snd = job.summary?.["Sendable (verified email)"] ?? job.counts?.ICP_Passed_With_Email ?? 0;
+                return ca >= Math.max(20, snd + 1) ? (
+                  <div className="warn">⚠ <b>{ca.toLocaleString()}</b> lead(s) are at <b>catch-all domains</b> (e.g. Google) — those mail servers accept any address, so an email can't be confirmed deliverable and isn't counted as sendable (this protects your bounce rate). For sendable results, target specific companies / SMBs rather than mega-corps or broad title-only searches.</div>
+                ) : null;
+              })()}
               {job.error && <div className="err">{job.error}</div>}
               {job.summary && (
                 <div className="funnel">
                   {[["Fetched", "Fetched (raw leads)"], ["ICP passed", "ICP passed (total)"], ["Sendable ✉", "Sendable (verified email)"],
+                    ["Catch-all", "Catch-all (unverifiable domain)"],
                     ["No/unverified email", "Passed - no/unverified email"], ["Manual review", "Manual review"], ["Failed ICP", "Failed ICP"],
                     ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
                     ["Dropped: filters", "Dropped - post-fetch filter"], ["Dropped: cap", "Dropped - per-company cap"]]
