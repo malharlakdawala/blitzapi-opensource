@@ -580,13 +580,15 @@ export default function App() {
             <button className="run" disabled={busy || !spFallback.trim()}
               title={!spFallback.trim() ? "Add a Social proof (fallback) in the “🎯 Campaign & enrichment” section first" : ""}
               onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
-            {!spFallback.trim() && <span className="hint" style={{ color: "var(--amber)" }}>⚠ needs Social proof (fallback) — in “🎯 Campaign &amp; enrichment” below</span>}
             {job && ["queued", "running", "cancelling"].includes(job.status) && (
               <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
                 {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
               </button>
             )}
           </div>
+          {!spFallback.trim() && (
+            <div className="warn" style={{ marginBottom: 12 }}>⚠ <b>Run pull</b> needs a <b>Social proof (fallback)</b> — add it in the “🎯 Campaign &amp; enrichment” section below, then Run pull will enable.</div>
+          )}
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
           {(splitList(f.domains).length || splitList(f.company_urls).length) > 0 && (
