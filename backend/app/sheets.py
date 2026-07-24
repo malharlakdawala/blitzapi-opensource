@@ -299,10 +299,17 @@ class GoogleSheetsOutput:
                 pass
 
     def _tab(self, name: str, header: list[str]):
+        from gspread.exceptions import WorksheetNotFound
         try:
             ws = _gs_retry(self.sh.worksheet, name)
-        except Exception:  # noqa: BLE001
-            ws = _gs_retry(self.sh.add_worksheet, title=name, rows=1000, cols=max(26, len(header)))
+        except WorksheetNotFound:
+            # Only create when the tab genuinely doesn't exist. A transient API error on worksheet()
+            # must NOT fall through to add_worksheet (that would 400 with "already exists" and kill the
+            # run). If a create races (tab appeared meanwhile), recover by re-fetching it.
+            try:
+                ws = _gs_retry(self.sh.add_worksheet, title=name, rows=1000, cols=max(26, len(header)))
+            except Exception:  # noqa: BLE001 — "already exists" / concurrent create -> fetch the existing tab
+                ws = _gs_retry(self.sh.worksheet, name)
         existing = _gs_retry(ws.row_values, 1)
         if existing != header:                       # header-seed (avoid 26-col default)
             _gs_retry(ws.update, [header], "A1")
