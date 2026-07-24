@@ -1,5 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
 
+// Common country-name variants -> ISO-2 code (Blitz taxonomy). Applied only when the code exists in
+// the field's options, so it's harmless on non-country fields (titles/industries).
+const COUNTRY_ALIASES = {
+  usa: "us", "u.s.": "us", "u.s.a.": "us", "u.s.a": "us", america: "us", "united states of america": "us",
+  uk: "gb", "u.k.": "gb", britain: "gb", "great britain": "gb", england: "gb", "united kingdom of great britain and northern ireland": "gb",
+  holland: "nl", "the netherlands": "nl", uae: "ae", "united arab emirates": "ae",
+  "south korea": "kr", "north korea": "kp", "czech republic": "cz", czechia: "cz", russia: "ru",
+};
+
 // Searchable multi-select with chips. `options` = array of {value,label} or strings.
 export default function MultiSelect({ options, value, onChange, placeholder = "Search…", max = 40 }) {
   const [q, setQ] = useState("");
@@ -37,13 +46,31 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   const remove = (v) => onChange(value.filter((x) => x !== v));
   const labelOf = (v) => (opts.find((o) => o.value === v)?.label ?? v);
 
-  // Split a blob into chips on commas / newlines / semicolons and add all (deduped). Lets you paste
-  // a whole title/industry list at once, or type "CEO, CFO, CMO" and hit Enter.
+  // Resolve a typed/pasted token to the option's VALUE (e.g. a country CODE), so pasting
+  // "United Kingdom, Netherlands, Germany" becomes GB, NL, DE — not raw text that Blitz can't read.
+  // Falls back to the raw token (free-entry titles/keywords, or a bad value that then gets flagged).
+  const nameOf = (o) => o.label.toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();  // strip "(GB)"
+  const resolveToken = (tok) => {
+    const t = String(tok).trim();
+    if (!t) return "";
+    const lt = t.toLowerCase();
+    let m = opts.find((o) => String(o.value).toLowerCase() === lt || o.label.toLowerCase() === lt);
+    if (m) return m.value;
+    m = opts.find((o) => nameOf(o) === lt);                       // exact country/label name
+    if (m) return m.value;
+    const alias = COUNTRY_ALIASES[lt];                            // common variants: USA->us, UK->gb…
+    if (alias) { m = opts.find((o) => String(o.value).toLowerCase() === alias); if (m) return m.value; }
+    const subs = opts.filter((o) => nameOf(o) === lt || nameOf(o).startsWith(lt));
+    if (subs.length === 1) return subs[0].value;                  // unambiguous prefix (safe)
+    return t;                                                     // unknown -> keep raw (gets flagged)
+  };
+
+  // Split a blob into chips on commas / newlines / semicolons and add all (deduped, resolved).
   const addMany = (text) => {
     const parts = String(text).split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
     if (!parts.length) return;
     const merged = [...value];
-    for (const p of parts) if (!merged.includes(p)) merged.push(p);
+    for (const p of parts) { const v = resolveToken(p); if (v && !merged.includes(v)) merged.push(v); }
     onChange(merged);
     setQ("");
   };
@@ -53,23 +80,17 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
       e.preventDefault();
       if (/[\n,;]/.test(q)) return addMany(q);           // typed a separated list -> split into chips
       const exact = matches[0];
-      add(exact ? exact.value : q.trim());               // else pick the matching option, or the raw value
+      add(exact ? exact.value : resolveToken(q.trim()));  // dropdown match, else resolve name->code
     }
   };
   const onPaste = (e) => {
     const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
     if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
   };
-  // Auto-commit whatever's typed but not yet added when you leave the field, so a forgotten Enter
-  // doesn't silently drop the value — it becomes a chip (and gets validated) like everything else.
+  // Auto-commit whatever's typed but not yet added when you leave the field (resolved like the rest).
   const commitPending = () => {
     const t = q.trim();
-    if (!t) return;
-    if (/[\n,;]/.test(t)) return addMany(t);
-    // prefer an exact option — by label OR by value/code (so blurring on "nl" commits "NL")
-    const lt = t.toLowerCase();
-    const ex = opts.find((o) => o.label.toLowerCase() === lt || String(o.value).toLowerCase() === lt);
-    addMany(ex ? ex.value : t);
+    if (t) addMany(t);
   };
 
   return (
