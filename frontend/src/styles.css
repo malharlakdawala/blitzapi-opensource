@@ -201,10 +201,10 @@ main { flex: 1; padding: 20px; overflow-y: auto; height: calc(100vh - 58px); }
   border-radius: 8px; padding: 9px 12px; margin: 8px 0; font-size: 13px; }
 .okmsg { color: var(--green); font-size: 12px; margin: 4px 0; }
 .ms-reject { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 2px;
-  background: rgba(244,183,64,.14); border: 1px solid rgba(244,183,64,.45);
-  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: #92600a; line-height: 1.4; }
-.ms-reject b { color: #7a4f06; }
-.ms-reject-x { background: none; border: none; color: #92600a; cursor: pointer; font-size: 13px;
+  background: rgba(220,38,38,.09); border: 1px solid rgba(220,38,38,.4);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: #b91c1c; line-height: 1.4; }
+.ms-reject b { color: #991b1b; }
+.ms-reject-x { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 13px;
   line-height: 1; padding: 0 2px; margin-left: auto; opacity: .7; }
 .ms-reject-x:hover { opacity: 1; }
 
