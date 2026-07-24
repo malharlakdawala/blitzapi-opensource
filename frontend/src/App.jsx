@@ -155,27 +155,19 @@ export default function App() {
     loadRuns();
     loadClients();
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
-    // Re-attach the run window after a refresh. The run lives on the SERVER, so ask it for the most
-    // recent active run (works even for runs started before this code, or from another device/tab).
-    // Fall back to the last saved job id to show a finished run's final state.
+    // Re-attach the run window only to a run THIS browser started (saved in localStorage) — so a pull
+    // that someone else kicked off on the shared backend doesn't pop up on your screen unprompted.
+    // (Other people's runs still appear in the Pulls tab history.)
     (async () => {
       let saved = null;
       try { saved = localStorage.getItem("activeJobId"); } catch { /* private mode */ }
+      if (!saved || cancelled) return;
       try {
-        const { jobs } = await api.listJobs();
-        const active = (jobs || []).find((j) => ["queued", "running", "cancelling"].includes(j.status));
-        if (!cancelled && active) {
-          const full = await api.jobStatus(active.id).catch(() => active);
-          if (cancelled) return;
-          setJob(full || active);
-          try { localStorage.setItem("activeJobId", active.id); } catch { /* private mode */ }
-          watchJob(active.id);
-          return;
-        }
-      } catch { /* fall through to saved */ }
-      if (saved && !cancelled) {
-        api.jobStatus(saved).then((m) => { if (!cancelled && m) setJob(m); }).catch(() => {});
-      }
+        const m = await api.jobStatus(saved);
+        if (cancelled || !m) return;
+        setJob(m);
+        if (["queued", "running", "cancelling"].includes(m.status)) watchJob(saved);
+      } catch { /* the saved job is gone — nothing to re-attach */ }
     })();
     return () => { cancelled = true; };
   }, []);
