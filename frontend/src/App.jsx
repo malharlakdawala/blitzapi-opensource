@@ -382,10 +382,10 @@ export default function App() {
 
           <div className="grouphdr">Person filters</div>
           <Sec title="Job titles" open={true}>
-            <label>Include</label>
+            <label>Include titles</label>
             <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Paste a list (commas or new lines) — or type + Enter" />
             <div className="hint">Paste your whole list — <b>commas or one-per-line</b> — and it splits into chips. Wrap a title in <code>[brackets]</code> for an exact match.</div>
-            <label>Exclude</label>
+            <label>Exclude titles</label>
             <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="Paste or type titles to exclude" />
             <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match ([brackets])</label>
             <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
@@ -424,17 +424,17 @@ export default function App() {
           </Sec>
 
           <Sec title="Industry">
-            <label>Include <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
+            <label>Include industries <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
             <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
-            <label>Exclude</label>
+            <label>Exclude industries</label>
             <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
             {indWarn.length > 0 && (
-              <div className="warn">⚠ {indWarn.length} needs attention — won't match Blitz, so it will NOT be applied: {indWarn.join(", ")}. Pick the closest option from the list.</div>
+              <div className="warn">{indWarn.length} not in Blitz's list yet: {indWarn.join(", ")}. Pick the closest match from the dropdown so it filters correctly.</div>
             )}
             {indWarn.length === 0 && (f.industries.length + f.industries_exclude.length) > 0 && (
               <div className="okmsg">✓ all {f.industries.length + f.industries_exclude.length} industr{(f.industries.length + f.industries_exclude.length) === 1 ? "y" : "ies"} map to Blitz.</div>
             )}
-            <div className="hint">Pick from the list so each maps to Blitz exactly. Unrecognized values are flagged here — never silently dropped.</div>
+            <div className="hint">Pick from the list so each maps to Blitz exactly.</div>
           </Sec>
 
           <Sec title="Company details">
