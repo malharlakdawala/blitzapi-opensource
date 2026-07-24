@@ -914,7 +914,8 @@ class JobManager:
                         + c.get("Recovery_Not_Sendable", 0))
         return {
             "Run Status": status,
-            "Phase": meta.get("phase", ""),
+            # reflect the terminal state so a finished run doesn't report the last in-flight phase
+            "Phase": "done" if status == "COMPLETE" else "cancelled" if status == "CANCELLED" else meta.get("phase", ""),
             "Goal": cfg.goal,
             "Chunks done": state.get("chunk", 0),
             "Fetched (raw leads)": state.get("collected", 0),

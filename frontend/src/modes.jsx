@@ -263,10 +263,18 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
       min_followers: f.min_followers ? +f.min_followers : null,
     },
   });
-  const doSearch = (lim) => run(async () => { const r = await api.searchCompanies(filters(), lim); setRows(r.companies || []); });
+  const doSearch = (lim) => run(async () => {
+    const r = await api.searchCompanies(filters(), lim);
+    // Show the size BRACKET (what the filter matches) + the actual LinkedIn headcount, so a "51-200"
+    // filter result showing 741 on LI isn't mistaken for the filter being ignored.
+    setRows((r.companies || []).map((c) => ({
+      ...c,
+      size_label: c.size ? `${c.size}${c.employees ? ` · ${Number(c.employees).toLocaleString()} on LI` : ""}` : (c.employees ? `${Number(c.employees).toLocaleString()} on LI` : "—"),
+    })));
+  });
   const cols = [
     { key: "name", label: "Company" }, { key: "industry", label: "Industry" },
-    { key: "employees", label: "Employees" }, { key: "hq_country", label: "HQ" },
+    { key: "size_label", label: "Company size" }, { key: "hq_country", label: "HQ" },
     { key: "website", label: "Website" }, { key: "linkedin_url", label: "LinkedIn", link: true },
   ];
   return (
@@ -361,9 +369,9 @@ export function StaffTab({ enums, countryOpts, client }) {
     });
     setRows(r.results || []); setMeta(r); setPage(p);
   });
+  // Seniority/Function are Blitz INPUT filters, not returned on employee-finder rows — so no columns for them.
   const cols = [
     { key: "full_name", label: "Name" }, { key: "title", label: "Title" },
-    { key: "job_level", label: "Seniority" }, { key: "job_function", label: "Function" },
     { key: "email", label: "Email" }, { key: "industry", label: "Industry" },
     { key: "country", label: "Country" }, { key: "linkedin_url", label: "LinkedIn", link: true },
   ];

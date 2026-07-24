@@ -577,7 +577,10 @@ export default function App() {
             <span className="step">Step 2 · pull</span>
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
             <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
-            <button className="run" disabled={busy} onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+            <button className="run" disabled={busy || !spFallback.trim()}
+              title={!spFallback.trim() ? "Add a Social proof (fallback) in the “🎯 Campaign & enrichment” section first" : ""}
+              onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+            {!spFallback.trim() && <span className="hint" style={{ color: "var(--amber)" }}>⚠ needs Social proof (fallback) — in “🎯 Campaign &amp; enrichment” below</span>}
             {job && ["queued", "running", "cancelling"].includes(job.status) && (
               <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
                 {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}

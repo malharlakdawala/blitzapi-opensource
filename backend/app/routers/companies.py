@@ -21,7 +21,8 @@ def _company_view(r: dict) -> dict:
         "domain": r.get("domain") or r.get("company_domain") or r.get("website"),
         "website": r.get("website"),
         "industry": r.get("industry"),
-        "employees": r.get("employees_on_linkedin") or r.get("employee_count") or r.get("size"),
+        "size": r.get("size"),                                    # the size-range bracket the filter matches (e.g. "51-200")
+        "employees": r.get("employees_on_linkedin") or r.get("employee_count"),  # actual LinkedIn headcount (can differ from the bracket)
         "type": r.get("type") or r.get("company_type"),
         "founded_year": r.get("founded_year"),
         "followers": r.get("followers") or r.get("linkedin_followers"),
