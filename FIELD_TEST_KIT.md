@@ -191,6 +191,18 @@ https://www.linkedin.com/company/adyen
 
 ---
 
+## Fields that do NOT change TAM (by design — not a bug)
+Blitz has **no server-side filter** for these, so they can't move the TAM count. They're checked
+**per-lead** during Preview / Pull instead, and you gauge their impact with the sampler buttons:
+
+| Toggle | Why TAM doesn't move | How to gauge it |
+|---|---|---|
+| **Only current role** | current-vs-past role is per-lead | **📐 Title-match** (samples ~50 → % current-role) |
+| **New in role** (tenure) | job start-date is per-lead | **🗓 Tenure** (samples ~50 → % new-in-role) |
+
+So if you tick/untick **Only current role** and TAM stays the same — that's correct. Run **📐 Title-match**
+to see the real effect, or run a small Pull and check the funnel.
+
 ### What "working" looks like
 - Every list field splits on **comma, newline, semicolon, and tab** (paste an Excel column — it splits).
 - **Countries & industries** resolve names→Blitz values and **reject** unknowns in a red panel (never keep raw junk).

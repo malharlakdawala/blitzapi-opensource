@@ -402,6 +402,7 @@ export default function App() {
             <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match <span className="hint">(wraps in [brackets])</span></label>
             <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
             <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role <span className="hint">drops a match based on a past, not current, title</span></label>
+            <div className="hint">Checked per-lead at Preview / Pull — Blitz can't filter this server-side, so <b>TAM won't change</b>. Use <b>📐 Title-match</b> to estimate how many are current-role.</div>
           </Sec>
 
           <Sec title="Seniority &amp; function">
