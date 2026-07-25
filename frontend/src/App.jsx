@@ -410,12 +410,12 @@ export default function App() {
           <div className="grouphdr">Person filters</div>
           <Sec title="Job titles" open={true}>
             <label>Include titles</label>
-            <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Paste a list (commas or new lines) — or type + Enter" />
-            <div className="hint">Paste your whole list — <b>commas or one-per-line</b> — and it splits into chips. Wrap a title in <code>[brackets]</code> for an exact match.</div>
+            <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type or paste a list — commas, or one per line" />
             <label>Exclude titles</label>
-            <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="Paste or type titles to exclude" />
-            <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match ([brackets])</label>
+            <MultiSelect options={[]} value={f.titles_exclude} onChange={(v) => set("titles_exclude", v)} placeholder="Titles to exclude" />
+            <label className="check"><input type="checkbox" checked={f.titles_exact} onChange={(e) => set("titles_exact", e.target.checked)} /> Exact title match <span className="hint">(wraps in [brackets])</span></label>
             <label className="check"><input type="checkbox" checked={f.include_headline} onChange={(e) => set("include_headline", e.target.checked)} /> Also search LinkedIn headline</label>
+            <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role <span className="hint">drops a match based on a past, not current, title</span></label>
           </Sec>
 
           <Sec title="Seniority &amp; function">
@@ -487,7 +487,6 @@ export default function App() {
               <option value="medium">Medium (50k–500k/mo)</option>
               <option value="high">High (over 500k/mo)</option>
             </select>
-            <label className="check"><input type="checkbox" checked={f.only_current_role} onChange={(e) => set("only_current_role", e.target.checked)} /> Only current role</label>
           </Sec>
 
           <Sec title="Company website / URLs">
