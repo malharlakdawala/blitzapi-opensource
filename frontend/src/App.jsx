@@ -192,9 +192,6 @@ export default function App() {
   const _validCodes = new Set((enums?.countries || []).map((c) => c.code));
   const _badCountries = enums ? f.countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
   const _badHq = enums ? f.hq_countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
-  const _postFetch = [
-    ...(f.keywords_exclude.length ? ["Keywords-exclude"] : []),
-  ];
   const filterIssues = [
     ...(indWarn.length ? [`${indWarn.length} industry value(s) NOT recognized — won't be applied: ${indWarn.join(", ")}`] : []),
     ..._badCountries.length ? [`Invalid person country code(s): ${_badCountries.join(", ")}`] : [],
@@ -466,7 +463,7 @@ export default function App() {
           <Sec title="Company details">
             <label>Keywords</label>
             <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
-            <label>Keywords — exclude <span className="pf">post-fetch</span></label>
+            <label>Keywords — exclude</label>
             <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="crypto, gambling…" />
             <label>Company name — include</label>
             <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
@@ -570,18 +567,13 @@ export default function App() {
         {(tab === "people" || tab === "pulls") && (
         <main className={tab === "people" ? "" : "full"}>
           {tab === "people" && (<>
-          {(filterIssues.length > 0 || _postFetch.length > 0) && (
+          {filterIssues.length > 0 && (
             <div className="card">
               <div className="jobhdr">🔎 Filter check <span className="hint">review before Check TAM so the count reflects every filter</span></div>
               {filterIssues.map((s, i) => <div key={i} className="warn">⚠ {s}. Fix it (pick from the list) before checking the count.</div>)}
-              {_postFetch.length > 0 && (
-                <div className="warn" style={{ background: "rgba(59,130,246,.1)", color: "#9dc0ff", borderColor: "rgba(59,130,246,.3)" }}>
-                  ℹ {_postFetch.join(", ")} are <b>post-fetch</b> filters — they trim the delivered leads but are NOT reflected in the TAM count.
-                </div>
-              )}
             </div>
           )}
-          {filterIssues.length === 0 && _postFetch.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
+          {filterIssues.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
             <div className="okmsg" style={{ marginBottom: 12 }}>✓ Filters validated — every enum-bound filter maps to Blitz.</div>
           )}
           {/* Row 1 — size/sample checks, fixed order, never wraps (scrolls if ever too narrow) */}

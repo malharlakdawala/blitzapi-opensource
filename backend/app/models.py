@@ -77,7 +77,7 @@ class CompanyFilter(BaseModel):
     industries: list[str] = Field(default_factory=list)          # company.industry.include
     industries_exclude: list[str] = Field(default_factory=list)  # company.industry.exclude
     keywords: list[str] = Field(default_factory=list)            # company.keywords.include
-    keywords_exclude: list[str] = Field(default_factory=list)    # company.keywords.exclude (post-fetch)
+    keywords_exclude: list[str] = Field(default_factory=list)    # company.keywords.exclude (live Blitz filter)
     names: list[str] = Field(default_factory=list)               # company.name.include
     names_exclude: list[str] = Field(default_factory=list)       # company.name.exclude
     types: list[str] = Field(default_factory=list)               # company.type.include

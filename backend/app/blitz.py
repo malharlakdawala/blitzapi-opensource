@@ -282,8 +282,13 @@ def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
             ind["exclude"] = ind_exc
         company["industry"] = ind
 
-    if c.keywords:
-        company["keywords"] = {"include": c.keywords}
+    if c.keywords or c.keywords_exclude:
+        kw: dict[str, Any] = {}
+        if c.keywords:
+            kw["include"] = c.keywords
+        if c.keywords_exclude:
+            kw["exclude"] = c.keywords_exclude          # LIVE Blitz filter (company.keywords.exclude)
+        company["keywords"] = kw
     if c.names or c.names_exclude:
         nm: dict[str, Any] = {}
         if c.names:
