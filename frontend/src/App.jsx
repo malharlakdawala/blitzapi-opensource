@@ -391,7 +391,9 @@ export default function App() {
             {presetHint && <div className="preset-hint">{presetHint}</div>}
           </div>
 
-          <div className="grouphdr">Person filters</div>
+          <div className="grouphdr grouphdr-row">Person filters
+            <button type="button" className="clear-link" onClick={() => { setF(empty); setTam(null); setEstimate(null); setResolvedUrls([]); setRejectedSug([]); setSelectedPreset(""); }}>Clear all</button>
+          </div>
           <Sec title="Job titles" open={true}>
             <label>Include titles</label>
             <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type or paste a list — commas, or one per line" />

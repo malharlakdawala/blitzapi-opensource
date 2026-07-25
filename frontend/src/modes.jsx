@@ -298,7 +298,9 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
   return (
     <div className="mode">
       <aside className="filters">
-        <div className="grouphdr">Company filters</div>
+        <div className="grouphdr grouphdr-row">Company filters
+          <button type="button" className="clear-link" onClick={() => { setF({ industries: [], industries_exclude: [], employee_ranges: [], emp_min: "", emp_max: "", keywords: [], keywords_exclude: [], names: [], names_exclude: [], company_types: [], founded_min: "", founded_max: "", hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [], min_followers: "" }); setTam(null); setRows([]); }}>Clear all</button>
+        </div>
         <Sec title="Industry &amp; keywords" open={true}>
           <label>Industries (include)</label>
           <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
@@ -328,7 +330,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
             <input type="number" className="num" placeholder="to e.g. 2024" value={f.founded_max} onChange={(e) => set("founded_max", e.target.value)} />
           </div>
         </Sec>
-        <Sec title="Company name">
+        <Sec title="Company name" open={true}>
           <label>Company name (include)</label>
           <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
           <label>Company name (exclude)</label>
@@ -372,11 +374,21 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
 export function StaffTab({ enums, countryOpts, client }) {
   const { busy, err, run } = useRun();
   const [company, setCompany] = useState("");
+  const [resolveMsg, setResolveMsg] = useState(null);   // { ok, text } — verify the domain resolves before searching
   const [levels, setLevels] = useState([]);
   const [functions, setFunctions] = useState([]);
   const [countries, setCountries] = useState([]);
   const [regions, setRegions] = useState([]);
   const [minConn, setMinConn] = useState("");
+  const resolveDomain = () => run(async () => {
+    const q = company.trim();
+    if (!q) return;
+    if (q.startsWith("http")) { setResolveMsg({ ok: true, text: "✓ Already a LinkedIn URL — ready to search." }); return; }
+    const r = await api.resolveDomains([q]);
+    const url = (r.company_linkedin_urls || [])[0];
+    if (url) { setCompany(url); setResolveMsg({ ok: true, text: `✓ ${q} → ${url}` }); }
+    else setResolveMsg({ ok: false, text: `✗ Couldn't resolve “${q}” to a company. Check the domain, or paste the LinkedIn URL directly.` });
+  });
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -409,10 +421,14 @@ export function StaffTab({ enums, countryOpts, client }) {
   return (
     <div className="mode">
       <aside className="filters">
-        <div className="grouphdr">Company Staff (employee finder)</div>
+        <div className="grouphdr grouphdr-row">Company Staff (employee finder)
+          <button type="button" className="clear-link" onClick={() => { setCompany(""); setResolveMsg(null); setLevels([]); setFunctions([]); setCountries([]); setRegions([]); setMinConn(""); setRows([]); setMeta(null); }}>Clear all</button>
+        </div>
         <Sec title="Company" open={true}>
           <label>Company LinkedIn URL or domain</label>
-          <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="linkedin.com/company/acme  OR  acme.com" />
+          <input value={company} onChange={(e) => { setCompany(e.target.value); setResolveMsg(null); }} placeholder="linkedin.com/company/acme  OR  acme.com" />
+          <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !company.trim()} onClick={resolveDomain}>Resolve domain → company</button>
+          {resolveMsg && <div className={resolveMsg.ok ? "okmsg" : "warn"} style={{ marginTop: 6, wordBreak: "break-all" }}>{resolveMsg.text}</div>}
         </Sec>
         <Sec title="Who to find" open={true}>
           <label>Seniority</label>
@@ -454,6 +470,8 @@ export function WaterfallTab({ seed }) {
   const [urls, setUrls] = useState("");
   const [maxPer, setMaxPer] = useState(3);
   const [enforceCurrent, setEnforceCurrent] = useState(true);
+  const [autoEmail, setAutoEmail] = useState(true);
+  const [autoCompany, setAutoCompany] = useState(true);
   const [tiers, setTiers] = useState([{ include: [], exclude: [], headline: false }]);
   const [rows, setRows] = useState([]);
   const [stale, setStale] = useState(0);
@@ -464,6 +482,7 @@ export function WaterfallTab({ seed }) {
     { key: "icp_tier", label: "Tier", pill: true, pillClass: () => "manual_review" },
     { key: "title_match", label: "Role", pill: true, pillClass: (v) => (v === "current" ? "passed" : "failed") },
     { key: "ranking", label: "Rank" }, { key: "email", label: "Email" },
+    { key: "industry", label: "Industry" }, { key: "company_size", label: "Size" },
     { key: "linkedin_url", label: "LinkedIn", link: true },
   ];
   const go = () => run(async () => {
@@ -472,34 +491,45 @@ export function WaterfallTab({ seed }) {
       cascade: tiers.map((t) => ({ include_title: t.include, exclude_title: t.exclude, include_headline_search: t.headline })),
       max_results: +maxPer || 3, enforce_current: enforceCurrent,
     });
-    setRows(r.results || []); setStale(r.stale || 0);
+    const rws = r.results || [];
+    setRows(rws); setStale(r.stale || 0);
+    if (autoEmail && rws.length) await enrichPersonRows(rws, setRows, "email");       // auto-enrich like Brent
+    if (autoCompany && rws.length) await enrichCompanyForRows(rws, setRows);
   });
   return (
     <div className="mode">
       <aside className="filters">
-        <div className="grouphdr">Waterfall ICP</div>
+        <div className="grouphdr grouphdr-row">Waterfall ICP
+          <button type="button" className="clear-link" onClick={() => { setUrls(""); setMaxPer(3); setEnforceCurrent(true); setAutoEmail(true); setAutoCompany(true); setTiers([{ include: [], exclude: [], headline: false }]); setRows([]); setStale(0); }}>Clear all</button>
+        </div>
+        <p className="lookup-desc" style={{ margin: "0 0 6px" }}>Finds the best decision-maker per company using an ordered title cascade: <b>tier 1 first</b>, falling through to lower tiers if nobody matches.</p>
         <Sec title="Target companies" open={true}>
-          <label>Target company LinkedIn URLs <span className="hint">one per line</span></label>
+          <label>Target company LinkedIn URLs <span className="hint">one per line — runs the cascade for each</span></label>
           <textarea rows={4} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://linkedin.com/company/acme" />
           <label>Max matches per company</label>
           <input type="number" min={1} max={10} className="num" value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
-          <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">flag contacts who only match a past title</span></label>
         </Sec>
-        <div className="grouphdr">Title cascade <span className="hint">tier order = priority</span></div>
-        {tiers.map((t, i) => (
-          <div className="sec" key={i} style={{ marginBottom: 8 }}>
-            <div className="secsum" style={{ cursor: "default" }}>Tier {i + 1}
-              {tiers.length > 1 && <span className="secnote" style={{ cursor: "pointer" }} onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>remove ✕</span>}</div>
-            <div className="secbody">
-              <label>Include titles</label>
-              <MultiSelect options={[]} value={t.include} onChange={(v) => setTier(i, { include: v })} placeholder="CMO, VP Marketing…" />
-              <label>Exclude titles</label>
-              <MultiSelect options={[]} value={t.exclude} onChange={(v) => setTier(i, { exclude: v })} placeholder="assistant…" />
-              <label className="check"><input type="checkbox" checked={t.headline} onChange={(e) => setTier(i, { headline: e.target.checked })} /> Also search headline</label>
+        <Sec title="Title cascade" note="tier 1 = highest priority" open={true}>
+          {tiers.map((t, i) => (
+            <div className="sec tier" key={i} style={{ marginBottom: 8 }}>
+              <div className="secsum" style={{ cursor: "default" }}>Tier {i + 1}
+                {tiers.length > 1 && <span className="secnote" style={{ cursor: "pointer" }} onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>remove ✕</span>}</div>
+              <div className="secbody">
+                <label>Include titles</label>
+                <MultiSelect options={[]} value={t.include} onChange={(v) => setTier(i, { include: v })} placeholder="CMO, VP Marketing…" />
+                <label>Exclude titles</label>
+                <MultiSelect options={[]} value={t.exclude} onChange={(v) => setTier(i, { exclude: v })} placeholder="assistant…" />
+                <label className="check"><input type="checkbox" checked={t.headline} onChange={(e) => setTier(i, { headline: e.target.checked })} /> Also search headline</label>
+              </div>
             </div>
-          </div>
-        ))}
-        <button className="ghost sm" onClick={() => setTiers([...tiers, { include: [], exclude: [], headline: false }])}>+ Add tier</button>
+          ))}
+          <button className="ghost sm" onClick={() => setTiers([...tiers, { include: [], exclude: [], headline: false }])}>+ Add tier</button>
+        </Sec>
+        <Sec title="On run" open={true}>
+          <label className="check"><input type="checkbox" checked={autoEmail} onChange={(e) => setAutoEmail(e.target.checked)} /> Enrich verified emails</label>
+          <label className="check"><input type="checkbox" checked={autoCompany} onChange={(e) => setAutoCompany(e.target.checked)} /> Add industry + exact company size</label>
+          <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">drops a match based on a past, not current, title</span></label>
+        </Sec>
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
