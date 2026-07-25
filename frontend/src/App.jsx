@@ -4,7 +4,7 @@ import { toast, Toaster } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview } from "./modes.jsx";
 
-const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 // Collapsible filter section — MODULE-LEVEL (not inside App) with its own open state, so a re-render

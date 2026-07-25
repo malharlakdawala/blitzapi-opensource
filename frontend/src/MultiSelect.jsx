@@ -73,10 +73,11 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     return isStrict ? null : t;                                   // strict: reject; free-text: keep raw
   };
 
-  // Split a blob into chips on commas / newlines / semicolons and add all (deduped, resolved).
+  // Split a blob into chips on commas / newlines / semicolons / tabs (so a column pasted from
+  // Excel or Google Sheets splits too) and add all (deduped, resolved).
   // Tokens that don't resolve in a strict field are collected and surfaced, never added silently.
   const addMany = (text) => {
-    const parts = String(text).split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    const parts = String(text).split(/[\n\r,;\t]+/).map((s) => s.trim()).filter(Boolean);
     if (!parts.length) return;
     const merged = [...value];
     const bad = [];
@@ -93,7 +94,7 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   const onKey = (e) => {
     if (e.key === "Enter" && q.trim()) {
       e.preventDefault();
-      if (/[\n,;]/.test(q)) return addMany(q);           // typed a separated list -> split into chips
+      if (/[\n\r,;\t]/.test(q)) return addMany(q);       // typed a separated list -> split into chips
       const exact = matches[0];
       if (exact) { add(exact.value); setRejected([]); return; }   // dropdown match wins
       const v = resolveToken(q.trim());
@@ -103,7 +104,7 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   };
   const onPaste = (e) => {
     const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
-    if (/[\n,;]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
+    if (/[\n\r,;\t]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
   };
   // Auto-commit whatever's typed but not yet added when you leave the field (resolved like the rest).
   const commitPending = () => {

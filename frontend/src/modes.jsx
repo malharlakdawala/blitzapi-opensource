@@ -3,7 +3,7 @@ import { api, download } from "./api.js";
 import { toast } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 
-const splitList = (s) => (s || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 // small loading/error wrapper
