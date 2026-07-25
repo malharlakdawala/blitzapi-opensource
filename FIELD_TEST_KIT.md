@@ -159,11 +159,19 @@ Software Development, Marketing Services
 ---
 
 ## Companies tab
-- **Industries (include):** `Software Development, Financial Services`
-- **Keywords (include):** `fintech, payments`
-- **Company name (include):** `Stripe, Adyen`
-- **HQ countries:** `United Kingdom, Germany`  (name→code)
-- Then **Check TAM** → company count.
+> ⚠️ Filters are **AND-ed** — every added filter narrows. Test them **one at a time** (clear between)
+> so you're checking each field, not an accidental contradiction. (e.g. company name `Stripe, Adyen`
+> **+** HQ `United Kingdom, Germany` = **0**, correctly — Stripe is US-HQ'd and Adyen is NL-HQ'd, so
+> no company is both named that *and* HQ'd there. That 0 is right, not a bug.)
+
+Test each on its own, Check TAM, then Clear all:
+- **Industries (include):** `Software Development, Financial Services`  → millions
+- **Keywords (include):** `fintech, payments`  → tens/hundreds of thousands
+- **Company name (include):** `Stripe, Adyen`  → a few hundred (name-contains)
+- **HQ countries:** `United Kingdom, Germany` (name→code GB/DE)  → millions
+- **Company type:** tick `Privately Held`  → millions
+
+Combine only filters that can co-exist, e.g. `Financial Services` **+** HQ `United Kingdom` (both broad) → large count.
 
 ## Company Staff tab
 - **Company:** paste a domain and hit **Resolve domain → company**:
