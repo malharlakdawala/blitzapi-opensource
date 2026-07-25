@@ -551,6 +551,7 @@ export default function App() {
               <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
             ))}</div>
             {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact) and dropped before spending credits.</div>}
+            {blk.tabs.length > 0 && <div className="hint">Applied per-lead at Preview / Pull — Blitz can't exclude companies server-side, so <b>TAM won't change</b>. Blocked ones show in Preview (“N blocked”) and the <b>Dropped: blocklist</b> tile.</div>}
           </Sec>
         </aside>}
 

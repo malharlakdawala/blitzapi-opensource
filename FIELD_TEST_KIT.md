@@ -199,6 +199,7 @@ Blitz has **no server-side filter** for these, so they can't move the TAM count.
 |---|---|---|
 | **Only current role** | current-vs-past role is per-lead | **📐 Title-match** (samples ~50 → % current-role) |
 | **New in role** (tenure) | job start-date is per-lead | **🗓 Tenure** (samples ~50 → % new-in-role) |
+| **Blocklist / DNC** | client exclusion, not a Blitz filter | Preview (“N blocked”) + **Dropped: blocklist** funnel tile on a Pull |
 
 So if you tick/untick **Only current role** and TAM stays the same — that's correct. Run **📐 Title-match**
 to see the real effect, or run a small Pull and check the funnel.
