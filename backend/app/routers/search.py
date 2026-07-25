@@ -7,6 +7,7 @@ from ..blitz import BlitzClient
 from ..icp import score
 from ..industries import resolve as resolve_industries
 from ..models import CountResult, SearchFilter
+from ..tenure import tenure_days, time_in_role_label
 
 router = APIRouter(prefix="/api", tags=["search"])
 
@@ -14,6 +15,8 @@ router = APIRouter(prefix="/api", tags=["search"])
 def _lead_view(r: dict) -> dict:
     exps = r.get("experiences") or [{}]
     exp0 = exps[0] or {}
+    start = exp0.get("start_date") or exp0.get("job_start_date") or r.get("job_start_date")
+    tdays = tenure_days(start)
     return {
         "full_name": r.get("full_name") or f"{r.get('first_name','')} {r.get('last_name','')}".strip(),
         "first_name": r.get("first_name"),
@@ -26,6 +29,11 @@ def _lead_view(r: dict) -> dict:
         "country": (r.get("location") or {}).get("country_code"),
         "city": (r.get("location") or {}).get("city"),
         "headline": r.get("headline"),
+        "profile_picture_url": r.get("profile_picture_url") or r.get("profile_pic_url"),
+        "connections": r.get("connections") or r.get("connections_count"),
+        "job_start_date": start,
+        "time_in_role": time_in_role_label(tdays),
+        "tenure_status": "unknown" if tdays is None else "known",
     }
 
 
@@ -62,9 +70,12 @@ async def search(filters: SearchFilter, limit: int = 25) -> dict:
     """One page of live results (preview), ICP-scored. Bulk pulls go through /api/jobs."""
     collected: list[dict] = []
     cursor = None
+    total_results = 0
     async with BlitzClient() as blitz:
         while len(collected) < limit:
             resp = await blitz.search_people(filters, max_results=50, cursor=cursor)
+            if not total_results:
+                total_results = int(resp.get("total_results") or 0)   # full matching count, same as Brent
             rows = resp.get("results") or []
             for r in rows:
                 v = _lead_view(r)
@@ -76,4 +87,4 @@ async def search(filters: SearchFilter, limit: int = 25) -> dict:
             if not cursor or not rows:
                 break
     passed = sum(1 for c in collected if c["icp_status"] == "passed")
-    return {"count": len(collected), "icp_passed": passed, "leads": collected}
+    return {"count": len(collected), "total_results": total_results, "icp_passed": passed, "leads": collected}

@@ -226,6 +226,11 @@ th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spa
 .pill.passed { background: rgba(34,197,94,.16); color: #6ee7a0; }
 .pill.failed { background: rgba(240,97,109,.16); color: #b42318; }
 .pill.manual_review { background: rgba(244,183,64,.16); color: #f4c869; }
+.pill.miss { background: rgba(102,112,133,.14); color: var(--muted); font-weight: 500; }
+.namecell { display: inline-flex; align-items: center; gap: 8px; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none;
+  background: var(--panel2); border: 1px solid var(--border); }
+.avatar-blank { display: inline-block; background: linear-gradient(135deg, #e3e8ef, #cdd5e0); }
 
 .err { background: rgba(240,97,109,.12); color: #b42318; border: 1px solid rgba(240,97,109,.3);
   padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 13px; }

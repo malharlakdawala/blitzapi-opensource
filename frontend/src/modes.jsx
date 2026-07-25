@@ -29,11 +29,11 @@ function Chips({ options, sel, onT }) {
 }
 
 // generic results table with a right-aligned toolbar
-function ResultsTable({ title, subtitle, columns, rows, toolbar, busy, empty }) {
+function ResultsTable({ title, subtitle, columns, rows, toolbar, busy, empty, hideCount }) {
   return (
     <div className="card">
       <div className="toolbar" style={{ marginBottom: subtitle ? 4 : 12 }}>
-        <div className="toolbar-title">{title} {rows.length > 0 && <span className="hint">{rows.length} shown</span>}</div>
+        <div className="toolbar-title">{title} {!hideCount && rows.length > 0 && <span className="hint">{rows.length} shown</span>}</div>
         <div className="toolbar-right">{toolbar}</div>
       </div>
       {subtitle && <div className="hint" style={{ marginBottom: 12 }}>{subtitle}</div>}
@@ -48,7 +48,8 @@ function ResultsTable({ title, subtitle, columns, rows, toolbar, busy, empty }) 
                 <tr key={i}>
                   {columns.map((c) => (
                     <td key={c.key}>
-                      {c.pill && r[c.key] ? <span className={`pill ${c.pillClass ? c.pillClass(r[c.key]) : "passed"}`}>{r[c.key]}</span>
+                      {c.render ? c.render(r)
+                        : c.pill && r[c.key] ? <span className={`pill ${c.pillClass ? c.pillClass(r[c.key]) : "passed"}`}>{r[c.key]}</span>
                         : c.link && r[c.key] ? <a href={r[c.key]} target="_blank" rel="noreferrer">open ↗</a>
                         : (r[c.key] ?? "")}
                     </td>
@@ -109,8 +110,20 @@ async function enrichCompanyForRows(rows, setRows) {
 // Brent's "Search people" quick view: preview matches, enrich per-row (email/phone/company),
 // export CSV/XLSX. Additive — the bulk pull-to-Sheets flow in App.jsx is untouched.
 const PREVIEW_COLS = [
-  { key: "full_name", label: "Name" },
+  { key: "full_name", label: "Name", render: (r) => (
+    <span className="namecell" title={r.headline || ""}>
+      {r.profile_picture_url
+        ? <img className="avatar" src={r.profile_picture_url} loading="lazy" alt="" onError={(e) => { e.target.style.visibility = "hidden"; }} />
+        : <span className="avatar avatar-blank" />}
+      <b>{r.full_name}</b>
+    </span>
+  ) },
   { key: "title", label: "Title" },
+  { key: "time_in_role", label: "Tenure", render: (r) => (
+    r.time_in_role
+      ? <span>{r.time_in_role}{r.tenure_status === "unknown" ? <span className="pill miss"> no start date</span> : ""}</span>
+      : <span className="muted">—</span>
+  ) },
   { key: "company", label: "Company" },
   { key: "email", label: "Email" },
   { key: "phone", label: "Phone" },
@@ -151,7 +164,8 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
     }
     setRows(leads);
     const withEmail = leads.filter((l) => l.email).length;
-    setNote(`${leads.length} shown · ${res.icp_passed} passed ICP${withEmail ? ` · ${withEmail} with email` : ""}${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
+    const total = res.total_results || 0;
+    setNote(`${leads.length.toLocaleString()} leads loaded${total ? ` of ${total.toLocaleString()} matching` : ""}${withEmail ? ` · ${withEmail} with email` : ""}${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
   });
 
   // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
@@ -204,7 +218,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
     <div className="preview-wrap">
       {err && <div className="err">{err}</div>}
       {(rows.length > 0 || busy) && (
-        <ResultsTable title="Preview — live sample" subtitle={`${note ? note + " · " : ""}A quick sample to sanity-check your filters. Nothing is saved yet — click 🚀 Run pull to collect, verify emails & export the whole audience.`}
+        <ResultsTable title={note || "Preview — live sample"} hideCount subtitle="A quick sample to sanity-check your filters. Nothing is saved yet — click 🚀 Run pull to collect, verify emails & export the whole audience."
           columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
           empty="No matches — adjust filters and preview again." />
       )}
