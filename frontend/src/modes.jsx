@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { api, download } from "./api.js";
 import { toast } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
+import Sec from "./Sec.jsx";
 
 const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -298,47 +299,57 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
     <div className="mode">
       <aside className="filters">
         <div className="grouphdr">Company filters</div>
-        <label>Industries (include)</label>
-        <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
-        <label>Industries (exclude)</label>
-        <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude…" />
-        <label>LinkedIn size bracket <span className="hint">matches Blitz Prospector</span></label>
-        <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
-        <label>Exact headcount <span className="hint">stricter — actual employee count</span></label>
-        <div className="row">
-          <input type="number" className="num" placeholder="min e.g. 10" value={f.emp_min} onChange={(e) => set("emp_min", e.target.value)} />
-          <input type="number" className="num" placeholder="max e.g. 200" value={f.emp_max} onChange={(e) => set("emp_max", e.target.value)} />
-        </div>
-        {f.employee_ranges.length > 0 && (f.emp_min || f.emp_max) && (
-          <div className="warn">⚠ Using both narrows to these brackets <b>and</b> headcount {f.emp_min || "?"}–{f.emp_max || "?"} — fewer than either alone.</div>
-        )}
-        <label>Keywords (include)</label>
-        <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
-        <label>Keywords (exclude)</label>
-        <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="exclude…" />
-        <label>Company name (include)</label>
-        <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
-        <label>Company name (exclude)</label>
-        <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="exclude…" />
-        <label>Company type</label>
-        <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
-        <label>Founded year</label>
-        <div className="row">
-          <input type="number" className="num" placeholder="from e.g. 2010" value={f.founded_min} onChange={(e) => set("founded_min", e.target.value)} />
-          <input type="number" className="num" placeholder="to e.g. 2024" value={f.founded_max} onChange={(e) => set("founded_max", e.target.value)} />
-        </div>
-        <label>HQ countries</label>
-        <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
-        <label>HQ states / provinces</label>
-        <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
-        <label>HQ cities</label>
-        <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
-        <label>HQ sales regions</label>
-        <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
-        <label>Continents</label>
-        <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
-        <label>Min LinkedIn followers</label>
-        <input type="number" className="num" placeholder="e.g. 1000" value={f.min_followers} onChange={(e) => set("min_followers", e.target.value)} />
+        <Sec title="Industry &amp; keywords" open={true}>
+          <label>Industries (include)</label>
+          <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
+          <label>Industries (exclude)</label>
+          <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude…" />
+          <label>Keywords (include)</label>
+          <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
+          <label>Keywords (exclude)</label>
+          <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="exclude…" />
+        </Sec>
+        <Sec title="Size, type &amp; founded">
+          <label>LinkedIn size bracket <span className="hint">matches Blitz Prospector</span></label>
+          <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
+          <label>Exact headcount <span className="hint">stricter — actual employee count</span></label>
+          <div className="row">
+            <input type="number" className="num" placeholder="min e.g. 10" value={f.emp_min} onChange={(e) => set("emp_min", e.target.value)} />
+            <input type="number" className="num" placeholder="max e.g. 200" value={f.emp_max} onChange={(e) => set("emp_max", e.target.value)} />
+          </div>
+          {f.employee_ranges.length > 0 && (f.emp_min || f.emp_max) && (
+            <div className="warn">⚠ Using both narrows to these brackets <b>and</b> headcount {f.emp_min || "?"}–{f.emp_max || "?"} — fewer than either alone.</div>
+          )}
+          <label>Company type</label>
+          <Chips options={enums?.company_types} sel={f.company_types} onT={(o) => set("company_types", toggle(f.company_types, o))} />
+          <label>Founded year</label>
+          <div className="row">
+            <input type="number" className="num" placeholder="from e.g. 2010" value={f.founded_min} onChange={(e) => set("founded_min", e.target.value)} />
+            <input type="number" className="num" placeholder="to e.g. 2024" value={f.founded_max} onChange={(e) => set("founded_max", e.target.value)} />
+          </div>
+        </Sec>
+        <Sec title="Company name">
+          <label>Company name (include)</label>
+          <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
+          <label>Company name (exclude)</label>
+          <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="exclude…" />
+        </Sec>
+        <Sec title="HQ location">
+          <label>HQ countries</label>
+          <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+          <label>HQ states / provinces</label>
+          <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
+          <label>HQ cities</label>
+          <MultiSelect options={[]} value={f.hq_cities} onChange={(v) => set("hq_cities", v)} placeholder="Amsterdam…" />
+          <label>HQ sales regions</label>
+          <Chips options={enums?.sales_regions} sel={f.hq_sales_regions} onT={(o) => set("hq_sales_regions", toggle(f.hq_sales_regions, o))} />
+          <label>Continents</label>
+          <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
+        </Sec>
+        <Sec title="Reach">
+          <label>Min LinkedIn followers</label>
+          <input type="number" className="num" placeholder="e.g. 1000" value={f.min_followers} onChange={(e) => set("min_followers", e.target.value)} />
+        </Sec>
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
@@ -399,18 +410,24 @@ export function StaffTab({ enums, countryOpts, client }) {
     <div className="mode">
       <aside className="filters">
         <div className="grouphdr">Company Staff (employee finder)</div>
-        <label>Company LinkedIn URL or domain</label>
-        <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="linkedin.com/company/acme  OR  acme.com" />
-        <label>Seniority</label>
-        <Chips options={enums?.job_levels} sel={levels} onT={(o) => setLevels(toggle(levels, o))} />
-        <label>Function</label>
-        <Chips options={enums?.job_functions} sel={functions} onT={(o) => setFunctions(toggle(functions, o))} />
-        <label>Countries</label>
-        <MultiSelect options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
-        <label>Sales regions</label>
-        <Chips options={enums?.sales_regions} sel={regions} onT={(o) => setRegions(toggle(regions, o))} />
-        <label>Min connections</label>
-        <input type="number" className="num" placeholder="e.g. 500" value={minConn} onChange={(e) => setMinConn(e.target.value)} />
+        <Sec title="Company" open={true}>
+          <label>Company LinkedIn URL or domain</label>
+          <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="linkedin.com/company/acme  OR  acme.com" />
+        </Sec>
+        <Sec title="Who to find" open={true}>
+          <label>Seniority</label>
+          <Chips options={enums?.job_levels} sel={levels} onT={(o) => setLevels(toggle(levels, o))} />
+          <label>Function</label>
+          <Chips options={enums?.job_functions} sel={functions} onT={(o) => setFunctions(toggle(functions, o))} />
+        </Sec>
+        <Sec title="Location &amp; reach">
+          <label>Countries</label>
+          <MultiSelect options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
+          <label>Sales regions</label>
+          <Chips options={enums?.sales_regions} sel={regions} onT={(o) => setRegions(toggle(regions, o))} />
+          <label>Min connections</label>
+          <input type="number" className="num" placeholder="e.g. 500" value={minConn} onChange={(e) => setMinConn(e.target.value)} />
+        </Sec>
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
@@ -461,11 +478,13 @@ export function WaterfallTab({ seed }) {
     <div className="mode">
       <aside className="filters">
         <div className="grouphdr">Waterfall ICP</div>
-        <label>Target company LinkedIn URLs <span className="hint">one per line</span></label>
-        <textarea rows={4} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://linkedin.com/company/acme" />
-        <label>Max matches per company</label>
-        <input type="number" min={1} max={10} className="num" value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
-        <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">flag contacts who only match a past title</span></label>
+        <Sec title="Target companies" open={true}>
+          <label>Target company LinkedIn URLs <span className="hint">one per line</span></label>
+          <textarea rows={4} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://linkedin.com/company/acme" />
+          <label>Max matches per company</label>
+          <input type="number" min={1} max={10} className="num" value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
+          <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">flag contacts who only match a past title</span></label>
+        </Sec>
         <div className="grouphdr">Title cascade <span className="hint">tier order = priority</span></div>
         {tiers.map((t, i) => (
           <div className="sec" key={i} style={{ marginBottom: 8 }}>
