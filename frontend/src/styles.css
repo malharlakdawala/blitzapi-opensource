@@ -149,6 +149,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .preset-link:hover:not(:disabled) { color: #991b1b; }
 .preset-link:disabled { color: var(--muted); cursor: default; text-decoration: none; opacity: .6; }
 .preset-hint { color: #b91c1c; font-size: 12px; margin-top: 4px; line-height: 1.35; }
+.clientwrap { position: relative; display: inline-flex; gap: 8px; align-items: center; }
+.field-hint { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; white-space: nowrap;
+  background: #fff; color: #b91c1c; font-size: 12px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid rgba(220,38,38,.4); box-shadow: 0 8px 24px rgba(16,24,40,.12); }
 
 /* ---- chips ---- */
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }

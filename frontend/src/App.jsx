@@ -62,6 +62,7 @@ export default function App() {
   const [campaign, setCampaign] = useState("");
   const [client, setClient] = useState("");
   const [clients, setClients] = useState([]);
+  const [clientHint, setClientHint] = useState("");
   const [dncOpen, setDncOpen] = useState(false);
   const [dnc, setDnc] = useState({ emails: [], domains: [] });
   const [dncInput, setDncInput] = useState("");
@@ -75,7 +76,7 @@ export default function App() {
     toast(`Client "${name.trim()}" added`, "success");
   });
   const openDnc = () => run("dnc", async () => {
-    if (!client) { toast("Pick a client first — the DNC list is per client.", "error"); return; }
+    if (!client) { setClientHint("Pick a client first — the DNC list is per client."); return; }
     setDnc(await api.getDnc(client)); setDncOpen(true);
   });
   const addDnc = () => run("dnc", async () => {
@@ -357,14 +358,17 @@ export default function App() {
       <header>
         <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
         <div className="topfields">
-          <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
-            onChange={(e) => (e.target.value === "__new" ? newClient() : setClient(e.target.value))}>
-            <option value="">No client</option>
-            {clients.map((c) => <option key={c} value={c}>{c}</option>)}
-            {client && !clients.includes(client) && <option value={client}>{client}</option>}
-            <option value="__new">＋ New client…</option>
-          </select>
-          <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
+          <span className="clientwrap">
+            <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
+              onChange={(e) => { setClientHint(""); e.target.value === "__new" ? newClient() : setClient(e.target.value); }}>
+              <option value="">No client</option>
+              {clients.map((c) => <option key={c} value={c}>{c}</option>)}
+              {client && !clients.includes(client) && <option value={client}>{client}</option>}
+              <option value="__new">＋ New client…</option>
+            </select>
+            <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
+            {clientHint && <div className="field-hint">{clientHint}</div>}
+          </span>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           <CreditsBadge />
         </div>
