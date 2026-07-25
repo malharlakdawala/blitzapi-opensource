@@ -538,12 +538,10 @@ export default function App() {
             <label className="check"><input type="checkbox" checked={enrichCompany} onChange={(e) => setEnrichCompany(e.target.checked)} /> Add industry + exact company size <span className="hint">~1 credit per unique company, cached</span></label>
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
             <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used for this client <span className="hint">unchecked = still exported, tagged in used_in</span></label>
-            <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> Only people new in role</label>
-            {enforceTenure && (<>
-              <label>New within (days)</label>
-              <input type="number" className="num" value={tenureDays} onChange={(e) => setTenureDays(e.target.value)} placeholder="365" />
-              <div className="hint">Older than this = dropped; no start date = set aside to Manual Review.</div>
-            </>)}
+            <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> New in role <span className="hint">only include leads who started their CURRENT role within the last N days — Blitz has no server-side filter for this, so it's checked here per-lead; leads with no start date on file go to a “Needs Tenure Confirmation” tab instead of being dropped</span></label>
+            {enforceTenure && (
+              <input type="number" className="num" min={1} max={3650} value={tenureDays} onChange={(e) => setTenureDays(e.target.value)} placeholder="days in role, e.g. 365 = last year" />
+            )}
           </Sec>
           <Sec title="🎯 Campaign &amp; enrichment" open={true}>
             <label>Force-fit industries <span className="hint">optional — your own labels; empty ⇒ everything “Fallback”</span></label>
