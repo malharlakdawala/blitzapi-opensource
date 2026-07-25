@@ -32,6 +32,14 @@ CONTINENTS = ["Africa", "Antarctica", "Asia", "Europe", "North America", "Oceani
 
 SALES_REGIONS = ["NORAM", "LATAM", "EMEA", "APAC"]
 
+FUNDING_TYPES = [
+    "Pre seed", "Seed", "Series A", "Series B", "Series C", "Series D", "Series E-J",
+    "Angel", "Grant", "Private equity", "Debt financing", "Convertible note", "Corporate round",
+    "Post IPO equity", "Post IPO debt", "Post IPO secondary", "Product crowdfunding",
+    "Equity crowdfunding", "Secondary market", "Initial coin offering", "Non equity assistance",
+    "Undisclosed", "Series unknown",
+]
+
 # Full ISO 3166-1 country list (loaded from data/countries.json) as (ISO-2, display name).
 def _load_countries() -> list[tuple[str, str]]:
     import json
@@ -95,6 +103,8 @@ class PersonFilter(BaseModel):
     sales_regions: list[str] = Field(default_factory=list)       # people.location.sales_region
     continents: list[str] = Field(default_factory=list)          # people.location.continent
     min_connections: Optional[int] = None                        # people.min_connections
+    education: list[str] = Field(default_factory=list)           # people.education.include (school/degree phrases)
+    education_exclude: list[str] = Field(default_factory=list)   # people.education.exclude
 
 
 class CompanyFilter(BaseModel):
@@ -109,7 +119,20 @@ class CompanyFilter(BaseModel):
     names_exclude: list[str] = Field(default_factory=list)       # company.name.exclude
     types: list[str] = Field(default_factory=list)               # company.type.include
     types_exclude: list[str] = Field(default_factory=list)       # company.type.exclude
-    web_traffic_tier: str = ""                                   # "" | low | medium | high (post-fetch/company)
+    web_traffic_tier: str = ""                                   # "" | low | medium | high -> company.web_traffic preset
+    web_traffic: MinMax = Field(default_factory=MinMax)          # company.web_traffic {min,max} (explicit override)
+    revenue: MinMax = Field(default_factory=MinMax)              # company.revenue {min,max}
+    ad_spend: MinMax = Field(default_factory=MinMax)             # company.ad_spend {min,max}
+    naics_codes: list[str] = Field(default_factory=list)         # company.naics_code.include
+    naics_exclude: list[str] = Field(default_factory=list)       # company.naics_code.exclude
+    sic_codes: list[str] = Field(default_factory=list)           # company.sic_code.include
+    sic_exclude: list[str] = Field(default_factory=list)         # company.sic_code.exclude
+    total_funding: MinMax = Field(default_factory=MinMax)        # company.total_funding {min,max}
+    last_funding_year: MinMax = Field(default_factory=MinMax)    # company.last_funding_year {min,max}
+    funding_types: list[str] = Field(default_factory=list)       # company.last_funding_type.include (funding stage)
+    funding_types_exclude: list[str] = Field(default_factory=list)  # company.last_funding_type.exclude
+    lead_investors: list[str] = Field(default_factory=list)      # company.lead_investors.include
+    lead_investors_exclude: list[str] = Field(default_factory=list)  # company.lead_investors.exclude
     min_followers: Optional[int] = None                          # company.min_linkedin_followers
     linkedin_urls: list[str] = Field(default_factory=list)       # company.linkedin_url[] (<=50 -> shard)
     website_domains: list[str] = Field(default_factory=list)     # resolved to linkedin_url via domain-to-linkedin

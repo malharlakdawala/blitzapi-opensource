@@ -128,6 +128,13 @@ class BlitzClient:
             people["job_function"] = p.job_functions
         if p.min_connections:
             people["min_connections"] = p.min_connections
+        if p.education or p.education_exclude:
+            edu: dict[str, Any] = {}
+            if p.education:
+                edu["include"] = p.education
+            if p.education_exclude:
+                edu["exclude"] = p.education_exclude
+            people["education"] = edu
         loc: dict[str, Any] = {}
         countries = [resolve_country(x) for x in p.countries]           # name/alias -> ISO-2 (safety net)
         excl = {resolve_country(x) for x in p.countries_exclude}
@@ -305,10 +312,49 @@ def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
         company["type"] = t
     if c.min_followers:
         company["min_linkedin_followers"] = c.min_followers
-    tier = (c.web_traffic_tier or "").lower()
-    _wt = {"low": {"max": 50000}, "medium": {"min": 50000, "max": 500000}, "high": {"min": 500000}}
-    if tier in _wt:
-        company["web_traffic"] = _wt[tier]
+
+    # --- min/max range fields (Blitz {min,max}); only emit provided bounds ---
+    def _mm(mm) -> dict:
+        d: dict[str, Any] = {}
+        if mm.min is not None:
+            d["min"] = mm.min
+        if mm.max is not None:
+            d["max"] = mm.max
+        return d
+    # --- include/exclude list fields (Blitz {include,exclude}) ---
+    def _ie(inc: list, exc: list) -> dict:
+        d: dict[str, Any] = {}
+        if inc:
+            d["include"] = inc
+        if exc:
+            d["exclude"] = exc
+        return d
+
+    if _mm(c.revenue):
+        company["revenue"] = _mm(c.revenue)
+    if _mm(c.ad_spend):
+        company["ad_spend"] = _mm(c.ad_spend)
+    if _mm(c.total_funding):
+        company["total_funding"] = _mm(c.total_funding)
+    if _mm(c.last_funding_year):
+        company["last_funding_year"] = _mm(c.last_funding_year)
+    if _ie(c.naics_codes, c.naics_exclude):
+        company["naics_code"] = _ie(c.naics_codes, c.naics_exclude)
+    if _ie(c.sic_codes, c.sic_exclude):
+        company["sic_code"] = _ie(c.sic_codes, c.sic_exclude)
+    if _ie(c.funding_types, c.funding_types_exclude):
+        company["last_funding_type"] = _ie(c.funding_types, c.funding_types_exclude)
+    if _ie(c.lead_investors, c.lead_investors_exclude):
+        company["lead_investors"] = _ie(c.lead_investors, c.lead_investors_exclude)
+
+    # Estimated web traffic: explicit min/max wins; else the tier preset.
+    wt = _mm(c.web_traffic)
+    if not wt:
+        tier = (c.web_traffic_tier or "").lower()
+        _wt = {"low": {"max": 50000}, "medium": {"min": 50000, "max": 500000}, "high": {"min": 500000}}
+        wt = _wt.get(tier, {})
+    if wt:
+        company["web_traffic"] = wt
 
     urls = company_url_shard if company_url_shard is not None else c.linkedin_urls
     if urls:

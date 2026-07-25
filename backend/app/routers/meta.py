@@ -8,8 +8,8 @@ from .. import blocklist as bl
 from ..industries import valid_industries
 from ..llm import LLMClient, LLMUnavailable
 from ..sheets import _google_creds_info
-from ..models import (COMPANY_TYPES, CONTINENTS, COUNTRIES, EMPLOYEE_RANGES, JOB_FUNCTIONS,
-                      JOB_LEVELS, SALES_REGIONS, SearchFilter)
+from ..models import (COMPANY_TYPES, CONTINENTS, COUNTRIES, EMPLOYEE_RANGES, FUNDING_TYPES,
+                      JOB_FUNCTIONS, JOB_LEVELS, SALES_REGIONS, SearchFilter)
 
 router = APIRouter(prefix="/api", tags=["meta"])
 
@@ -25,6 +25,7 @@ async def enums() -> dict:
         "company_types": COMPANY_TYPES,
         "continents": CONTINENTS,
         "sales_regions": SALES_REGIONS,
+        "funding_types": FUNDING_TYPES,
         "countries": [{"code": c, "name": n} for c, n in COUNTRIES],
     }
 
