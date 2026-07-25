@@ -953,6 +953,7 @@ class JobManager:
             "Passed - no/unverified email": c.get("ICP_Passed_Without_Email", 0) + c.get("Recovery_Not_Sendable", 0),
             "Manual review": c.get("Manual_Review", 0),
             "Failed ICP": c.get("ICP_Failed_With_Email", 0) + c.get("ICP_Failed_Without_Email", 0),
+            "Blocklist domains loaded": f.get("blocklist_domains", 0),
             "Dropped - blocklist": f.get("blocked_domain", 0),
             "Dropped - client DNC domain": f.get("blocked_domain_dnc", 0),
             "Removed - client DNC email": f.get("blocked_email", 0),

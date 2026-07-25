@@ -38,6 +38,15 @@ async def blocklists() -> dict:
     return {"configured": configured, "tabs": bl.list_tabs() if configured else []}
 
 
+@router.post("/blocklists/preview")
+async def blocklists_preview(body: dict) -> dict:
+    """Load the blocked domains for the selected tabs and report how many + a small sample.
+    Lets the UI (and QA) confirm a blocklist actually loads before a pull relies on it."""
+    tabs = body.get("tabs") or []
+    domains = bl.load_blocked_domains(tabs)
+    return {"tabs": tabs, "count": len(domains), "sample": sorted(domains)[:15]}
+
+
 class ParseIn(BaseModel):
     text: str
 
