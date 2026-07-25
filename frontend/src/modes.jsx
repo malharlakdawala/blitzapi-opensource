@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, download } from "./api.js";
-import { toast } from "./toast.jsx";
+import { toast, cleanErr } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import Sec from "./Sec.jsx";
 
@@ -13,7 +13,7 @@ function useRun() {
   const [err, setErr] = useState("");
   const run = async (fn) => {
     setErr(""); setBusy(true);
-    try { return await fn(); } catch (e) { const m = String(e.message || e); setErr(m); toast(m, "error"); }
+    try { return await fn(); } catch (e) { const m = cleanErr(e); setErr(m); toast(m, "error"); }
     finally { setBusy(false); }
   };
   return { busy, err, setErr, run };

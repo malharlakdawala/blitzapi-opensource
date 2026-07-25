@@ -5,6 +5,23 @@ import React, { useEffect, useState } from "react";
 const listeners = new Set();
 let seq = 0;
 
+// Turn a raw thrown error (often a nested Blitz JSON blob like
+// `401: {"detail":"Blitz 401: {\"success\":false,\"message\":\"You do not have access to this route\"}"}`)
+// into a short, human message. Used by the error displays + toasts across the app.
+export function cleanErr(msg) {
+  const s = String(msg?.message || msg || "").trim();
+  if (!s) return "Something went wrong.";
+  if (/do not have access to this route/i.test(s)) return "Not available on your Blitz plan — this lookup isn't enabled for your account.";
+  if (/\b401\b/.test(s)) return "Blitz denied access (401) — this feature isn't enabled on your plan.";
+  if (/\b429\b|rate.?limit/i.test(s)) return "Blitz is rate-limiting — give it a moment and retry.";
+  if (/\b5\d\d\b|timeout|ECONN|network|Failed to fetch/i.test(s)) return "Couldn't reach the server — check your connection and retry.";
+  const inner = s.match(/"message"\s*:\s*"([^"]+)"/);        // deepest Blitz message
+  if (inner) return inner[1];
+  const detail = s.match(/"detail"\s*:\s*"([^"]+)"/);        // FastAPI detail
+  if (detail) return detail[1].replace(/Blitz \d+:\s*/i, "").replace(/[{}"\\]/g, "").trim() || detail[1];
+  return s.length > 160 ? s.slice(0, 160) + "…" : s;
+}
+
 export function toast(message, type = "info") {
   if (!message) return;
   const t = { id: ++seq, message: String(message), type };

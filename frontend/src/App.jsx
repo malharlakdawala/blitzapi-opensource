@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, downloadGet } from "./api.js";
-import { toast, Toaster } from "./toast.jsx";
+import { toast, Toaster, cleanErr } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import Sec from "./Sec.jsx";
 import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview } from "./modes.jsx";
@@ -222,7 +222,7 @@ export default function App() {
   async function run(label, fn) {
     setErr(""); setBusy(label);
     try { return await fn(); }
-    catch (e) { const m = String(e.message || e); setErr(m); toast(m, "error"); }
+    catch (e) { const m = cleanErr(e); setErr(m); toast(m, "error"); }
     finally { setBusy(""); }
   }
 
