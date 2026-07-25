@@ -518,47 +518,64 @@ export function WaterfallTab({ seed }) {
 }
 
 // ---------------------------------------------------------------- Lookups
-export function LookupsTab() {
+// One card per tool. Most have a single action; Domain ⇄ LinkedIn has two (both directions),
+// mirroring Blitz Prospector — two inputs + two buttons, one shared result.
+const LOOKUP_CARDS = [
+  { icon: "✉", title: "Email finder", desc: "LinkedIn profile → validated work email. 1 credit on success.",
+    actions: [{ kind: "email", field: { key: "person_linkedin_url", placeholder: "https://www.linkedin.com/in/…" }, cta: "Find email" }] },
+  { icon: "📞", title: "Phone finder", desc: "LinkedIn profile → mobile / direct phone (US). ~5 credits on success.",
+    actions: [{ kind: "phone", field: { key: "person_linkedin_url", placeholder: "https://www.linkedin.com/in/…" }, cta: "Find phone" }] },
+  { icon: "🔁", title: "Reverse email", desc: "Work email → full person profile.",
+    actions: [{ kind: "email-to-person", field: { key: "email", placeholder: "jane@acme.com" }, cta: "Identify person" }] },
+  { icon: "🔁", title: "Reverse phone", desc: "Phone number → full person profile.",
+    actions: [{ kind: "phone-to-person", field: { key: "phone", placeholder: "+14155551234" }, cta: "Identify person" }] },
+  { icon: "🏢", title: "Company enrichment", desc: "Company LinkedIn URL → full firmographics.",
+    actions: [{ kind: "company", field: { key: "company_linkedin_url", placeholder: "https://www.linkedin.com/company/…" }, cta: "Enrich company" }] },
+  { icon: "🌐", title: "Domain ⇄ LinkedIn", desc: "Resolve either direction.",
+    actions: [
+      { kind: "domain-to-linkedin", field: { key: "domain", placeholder: "acme.com" }, cta: "Domain → LinkedIn" },
+      { kind: "linkedin-to-domain", field: { key: "company_linkedin_url", placeholder: "https://www.linkedin.com/company/…" }, cta: "LinkedIn → domain" },
+    ] },
+  { icon: "🗺", title: "Headcount by country", desc: "Company LinkedIn URL → employee split by country.",
+    actions: [{ kind: "company-distribution-by-country", field: { key: "company_linkedin_url", placeholder: "https://www.linkedin.com/company/…" }, cta: "Get distribution" }] },
+  { icon: "🏛", title: "Headcount by department", desc: "Company LinkedIn URL → employee split by department.",
+    actions: [{ kind: "company-distribution-by-department", field: { key: "company_linkedin_url", placeholder: "https://www.linkedin.com/company/…" }, cta: "Get distribution" }] },
+];
+
+function LookupCard({ card }) {
   const { busy, err, run } = useRun();
-  const [kinds, setKinds] = useState([]);
-  const [kind, setKind] = useState("");
   const [params, setParams] = useState({});
   const [result, setResult] = useState(null);
-  useEffect(() => { api.lookupKinds().then((r) => setKinds(r.kinds || [])).catch(() => {}); }, []);
-  const cur = kinds.find((k) => k.kind === kind);
-  const go = () => run(async () => setResult(await api.lookup(kind, params)));
+  const go = (a) => run(async () => setResult(await api.lookup(a.kind, { [a.field.key]: (params[a.field.key] || "").trim() })));
   return (
-    <div className="mode">
-      <aside className="filters">
-        <div className="grouphdr">Lookups <span className="hint">one-off enrichment</span></div>
-        <div className="chips">
-          {kinds.map((k) => (
-            <button key={k.kind} className={kind === k.kind ? "chip on" : "chip"}
-              onClick={() => { setKind(k.kind); setParams({}); setResult(null); }}>{k.kind}</button>
-          ))}
-        </div>
-        {cur && (
-          <div style={{ marginTop: 12 }}>
-            {cur.params.map((p) => (
-              <div key={p}>
-                <label>{p.replace(/_/g, " ")}</label>
-                <input value={params[p] || ""} onChange={(e) => setParams({ ...params, [p]: e.target.value })} placeholder={p} />
-              </div>
-            ))}
-            <button className="run" style={{ marginTop: 12 }} disabled={busy || cur.params.some((p) => !params[p])} onClick={go}>Run lookup</button>
+    <div className="card lookup-card">
+      <h3 className="lookup-title">{card.icon} {card.title}</h3>
+      <p className="lookup-desc">{card.desc}</p>
+      {card.actions.map((a) => {
+        const val = params[a.field.key] || "";
+        const canGo = !!val.trim();
+        return (
+          <div className="lookup-action" key={a.kind}>
+            <input value={val} placeholder={a.field.placeholder}
+              onChange={(e) => setParams({ ...params, [a.field.key]: e.target.value })}
+              onKeyDown={(e) => { if (e.key === "Enter" && canGo && !busy) go(a); }} />
+            <button className="run sm" disabled={busy || !canGo} onClick={() => go(a)}>{busy ? "Looking up…" : a.cta}</button>
           </div>
-        )}
-      </aside>
-      <main>
-        {err && <div className="err">{err}</div>}
-        {!kind && <div className="empty">Pick a lookup tool on the left.</div>}
-        {result && (
-          <div className="card">
-            <div className="jobhdr">Result <span className="hint">{result.kind}</span></div>
-            <pre className="jsonbox">{JSON.stringify(result.result, null, 2)}</pre>
-          </div>
-        )}
-      </main>
+        );
+      })}
+      {err && <div className="err">{err}</div>}
+      {result && <pre className="jsonbox lookup-out">{JSON.stringify(result.result, null, 2)}</pre>}
+    </div>
+  );
+}
+
+export function LookupsTab() {
+  return (
+    <div className="lookups">
+      <div className="grouphdr">Lookups <span className="hint">one-off enrichment — each tool runs on its own</span></div>
+      <div className="lookup-grid">
+        {LOOKUP_CARDS.map((c) => <LookupCard key={c.title} card={c} />)}
+      </div>
     </div>
   );
 }
