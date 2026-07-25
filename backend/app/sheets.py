@@ -60,6 +60,7 @@ CANONICAL_HEADER = [
     "Colleague 2 First Name", "Colleague 2 Last Name", "Colleague 2 Title", "Colleague 2 Email",
     "Colleague 3 First Name", "Colleague 3 Last Name", "Colleague 3 Title", "Colleague 3 Email",
     "Colleague 4 First Name", "Colleague 4 Last Name", "Colleague 4 Title", "Colleague 4 Email",
+    "Used In",
     "_tab_route", "_website_source", "_icp_overall_pass", "Blitz Email Status",
     "Name-Email Match", "Company-Domain Match", "Company-Name Match",
     "Quality Alert", "Quality Alert Count",
@@ -201,6 +202,8 @@ def lead_to_row(lead: dict) -> dict:
         "Phone Number": lead.get("phone"),
         "Time in Role": lead.get("time_in_role"),
         "Department": lead.get("job_function"),
+        "Used In": lead.get("used_in"),                              # prior campaign(s) this lead was exported in
+
         "_tab_route": lead.get("_tab_route"),
         "_website_source": lead.get("website_source"),
         "_icp_overall_pass": "TRUE" if lead.get("_passed") else "FALSE",
