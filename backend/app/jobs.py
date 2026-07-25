@@ -589,7 +589,10 @@ class JobManager:
                     lead["blitz_email_status"] = "dnc_removed"
                     meta["filtered"]["blocked_email"] += 1
 
-        # 4) post-fetch filters (exact size / keywords-exclude / cities) — Manual_Review exempt
+        # 4) post-fetch filters (exact size / keywords-exclude) — Manual_Review exempt.
+        # Cities are a LIVE Blitz filter (people.location.city), so we trust Blitz's match and
+        # do NOT re-filter post-fetch — that only over-dropped leads whose city string was
+        # formatted differently (e.g. "Amsterdam, North Holland") than the typed token.
         out: list[dict] = []
         for lead in leads:
             if self._post_fetch_drop(cfg, lead):
@@ -602,7 +605,7 @@ class JobManager:
     def _post_fetch_drop(cfg: RunConfig, lead: dict) -> bool:
         if lead.get("_manual"):
             return False
-        c, p = cfg.filters.company, cfg.filters.person
+        c = cfg.filters.company
         emp = lead.get("employees")
         ec = c.employee_count
         if isinstance(emp, int) and (ec.min is not None or ec.max is not None):
@@ -611,9 +614,6 @@ class JobManager:
         if c.keywords_exclude:
             hay = " ".join(str(lead.get(k) or "") for k in ("title", "company", "industry")).lower()
             if any(kw.lower() in hay for kw in c.keywords_exclude):
-                return True
-        if p.cities and lead.get("city"):
-            if lead["city"].lower() not in {x.lower() for x in p.cities}:
                 return True
         return False
 

@@ -193,7 +193,6 @@ export default function App() {
   const _badCountries = enums ? f.countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
   const _badHq = enums ? f.hq_countries.filter((c) => !_validCodes.has((c || "").toUpperCase())) : [];
   const _postFetch = [
-    ...(f.cities.length ? ["Cities"] : []),
     ...(f.keywords_exclude.length ? ["Keywords-exclude"] : []),
   ];
   const filterIssues = [
@@ -430,7 +429,7 @@ export default function App() {
             <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
             <label>Countries — exclude</label>
             <MultiSelect options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
-            <label>Cities <span className="pf">post-fetch</span></label>
+            <label>Cities</label>
             <MultiSelect options={[]} value={f.cities} onChange={(v) => set("cities", v)} placeholder="Amsterdam…" />
             <label>Continents</label>
             <Chips options={enums?.continents} sel={f.continents} onT={(o) => set("continents", toggle(f.continents, o))} />
