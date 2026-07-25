@@ -363,8 +363,15 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
       </aside>
       <main>
         {err && <div className="err">{err}</div>}
-        {tam != null && <div className="card"><div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> companies match</div>
-          {tam.industries_unmatched?.length > 0 && <div className="warn">⚠ not recognized: {tam.industries_unmatched.join(", ")}</div>}</div>}
+        {tam != null && <div className="card">
+          <div className="tam"><b>{tam.total_results.toLocaleString()}</b> companies match your filters <span className="hint">(your total audience — “TAM”)</span></div>
+          {tam.industries_unmatched?.length > 0 && (
+            <div className="warn">{tam.industries_unmatched.length} not in Blitz's list yet: {tam.industries_unmatched.join(", ")}. Pick the closest match from the dropdown so it filters correctly.</div>
+          )}
+          {tam.industries_matched?.length > 0 && (
+            <div className="okmsg">✓ {tam.industries_matched.length} industr{tam.industries_matched.length === 1 ? "y" : "ies"} applied to the count.</div>
+          )}
+        </div>}
         <ResultsTable title="Companies" columns={cols} rows={rows} busy={busy}
           toolbar={<>
             <button className="primary" disabled={busy} onClick={() => run(async () => setTam(await api.countCompanies(filters())))}>📊 Check TAM</button>
