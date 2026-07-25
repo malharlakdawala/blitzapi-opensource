@@ -34,11 +34,17 @@ const empty = {
   titles: [], titles_exclude: [], titles_exact: false, include_headline: false,
   countries: [], countries_exclude: [], cities: [], continents: [], sales_regions: [],
   min_connections: "", job_levels: [], job_functions: [],
+  education: [], education_exclude: [],
   // company
   industries: [], industries_exclude: [], keywords: [], keywords_exclude: [],
   names: [], names_exclude: [], employee_ranges: [], company_types: [], company_types_exclude: [],
   emp_min: "", emp_max: "", founded_min: "", founded_max: "", min_followers: "", web_traffic_tier: "",
   hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [],
+  // Blitz new filters
+  revenue_min: "", revenue_max: "", traffic_min: "", traffic_max: "", adspend_min: "", adspend_max: "",
+  naics: [], naics_exclude: [], sic: [], sic_exclude: [],
+  funding_types: [], funding_types_exclude: [], funding_min: "", funding_max: "", funding_year_min: "", funding_year_max: "",
+  lead_investors: [], lead_investors_exclude: [],
   domains: "", company_urls: "", only_current_role: true,
 };
 
@@ -195,6 +201,7 @@ export default function App() {
         continents: f.continents, sales_regions: f.sales_regions,
         job_levels: f.job_levels, job_functions: f.job_functions,
         min_connections: num(f.min_connections),
+        education: f.education, education_exclude: f.education_exclude,
       },
       company: {
         employee_ranges: f.employee_ranges,
@@ -205,6 +212,15 @@ export default function App() {
         names: f.names, names_exclude: f.names_exclude,
         types: f.company_types, types_exclude: f.company_types_exclude,
         web_traffic_tier: f.web_traffic_tier, min_followers: num(f.min_followers),
+        revenue: { min: num(f.revenue_min), max: num(f.revenue_max) },
+        web_traffic: { min: num(f.traffic_min), max: num(f.traffic_max) },
+        ad_spend: { min: num(f.adspend_min), max: num(f.adspend_max) },
+        naics_codes: f.naics, naics_exclude: f.naics_exclude,
+        sic_codes: f.sic, sic_exclude: f.sic_exclude,
+        funding_types: f.funding_types, funding_types_exclude: f.funding_types_exclude,
+        total_funding: { min: num(f.funding_min), max: num(f.funding_max) },
+        last_funding_year: { min: num(f.funding_year_min), max: num(f.funding_year_max) },
+        lead_investors: f.lead_investors, lead_investors_exclude: f.lead_investors_exclude,
         // Domain/company mode ONLY when the domain or company-URL boxes are actually populated.
         // Resolved companies live in React state and used to attach to EVERY run even after the box
         // was cleared — silently turning a title search into a whole-company staff pull. Gate on
@@ -312,6 +328,16 @@ export default function App() {
       min_followers: s(pc.min_followers), web_traffic_tier: pc.web_traffic_tier || "",
       hq_countries: pc.hq_countries || [], hq_states: pc.hq_states || [], hq_cities: pc.hq_cities || [],
       hq_sales_regions: pc.hq_sales_regions || [], hq_continents: pc.hq_continents || [],
+      education: pp.education || [], education_exclude: pp.education_exclude || [],
+      revenue_min: s(pc.revenue?.min), revenue_max: s(pc.revenue?.max),
+      traffic_min: s(pc.web_traffic?.min), traffic_max: s(pc.web_traffic?.max),
+      adspend_min: s(pc.ad_spend?.min), adspend_max: s(pc.ad_spend?.max),
+      naics: pc.naics_codes || [], naics_exclude: pc.naics_exclude || [],
+      sic: pc.sic_codes || [], sic_exclude: pc.sic_exclude || [],
+      funding_types: pc.funding_types || [], funding_types_exclude: pc.funding_types_exclude || [],
+      funding_min: s(pc.total_funding?.min), funding_max: s(pc.total_funding?.max),
+      funding_year_min: s(pc.last_funding_year?.min), funding_year_max: s(pc.last_funding_year?.max),
+      lead_investors: pc.lead_investors || [], lead_investors_exclude: pc.lead_investors_exclude || [],
       only_current_role: p.only_current_role,
     });
     setSelectedPreset(name);
@@ -426,6 +452,14 @@ export default function App() {
             <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
           </Sec>
 
+          <Sec title="Education">
+            <label>Education — include <span className="hint">school / degree phrases, e.g. “Stanford”, “MBA”</span></label>
+            <MultiSelect options={[]} value={f.education} onChange={(v) => set("education", v)} placeholder="Stanford, MIT, MBA…" />
+            <label>Education — exclude</label>
+            <MultiSelect options={[]} value={f.education_exclude} onChange={(v) => set("education_exclude", v)} placeholder="Bootcamp…" />
+            <div className="hint">Tokens in a phrase must co-occur in one entry (e.g. “Stanford 2025” = Stanford in 2025). Order doesn’t matter.</div>
+          </Sec>
+
           <div className="grouphdr">Company filters</div>
           <Sec title="Company size">
             <label>LinkedIn size bracket <span className="hint">how Blitz groups size — matches Blitz Prospector</span></label>
@@ -467,13 +501,45 @@ export default function App() {
             <label>Founded year</label>
             <div className="row">{numF("founded_min", "from")}{numF("founded_max", "to")}</div>
             <label>Min company LinkedIn followers</label>{numF("min_followers", "e.g. 1000")}
-            <label>Website traffic (company)</label>
+          </Sec>
+
+          <Sec title="Revenue, funding &amp; spend">
+            <label>Annual revenue ($) <span className="hint">min / max</span></label>
+            <div className="row">{numF("revenue_min", "min e.g. 1000000")}{numF("revenue_max", "max")}</div>
+            <label>Total funding raised ($)</label>
+            <div className="row">{numF("funding_min", "min")}{numF("funding_max", "max")}</div>
+            <label>Funding stage <span className="hint">last round type</span></label>
+            <MultiSelect options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A, Series B…" />
+            <label>Funding stage — exclude</label>
+            <MultiSelect options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="Exclude a stage…" />
+            <label>Last funding year</label>
+            <div className="row">{numF("funding_year_min", "from e.g. 2020")}{numF("funding_year_max", "to")}</div>
+            <label>Lead investors — include</label>
+            <MultiSelect options={[]} value={f.lead_investors} onChange={(v) => set("lead_investors", v)} placeholder="Sequoia, a16z…" />
+            <label>Lead investors — exclude</label>
+            <MultiSelect options={[]} value={f.lead_investors_exclude} onChange={(v) => set("lead_investors_exclude", v)} placeholder="…" />
+            <label>Estimated ad spend ($/mo)</label>
+            <div className="row">{numF("adspend_min", "min")}{numF("adspend_max", "max")}</div>
+          </Sec>
+
+          <Sec title="Traffic &amp; industry codes">
+            <label>Estimated web traffic (visits/mo) <span className="hint">exact min / max</span></label>
+            <div className="row">{numF("traffic_min", "min e.g. 50000")}{numF("traffic_max", "max")}</div>
+            <label>Web traffic tier <span className="hint">preset — used if min/max above are blank</span></label>
             <select value={f.web_traffic_tier} onChange={(e) => set("web_traffic_tier", e.target.value)}>
               <option value="">Any</option>
               <option value="low">Low (under 50k/mo)</option>
               <option value="medium">Medium (50k–500k/mo)</option>
               <option value="high">High (over 500k/mo)</option>
             </select>
+            <label>NAICS codes — include <span className="hint">e.g. 541511</span></label>
+            <MultiSelect options={[]} value={f.naics} onChange={(v) => set("naics", v)} placeholder="541511, 511210…" />
+            <label>NAICS codes — exclude</label>
+            <MultiSelect options={[]} value={f.naics_exclude} onChange={(v) => set("naics_exclude", v)} placeholder="…" />
+            <label>SIC codes — include <span className="hint">e.g. 7372</span></label>
+            <MultiSelect options={[]} value={f.sic} onChange={(v) => set("sic", v)} placeholder="7372, 7389…" />
+            <label>SIC codes — exclude</label>
+            <MultiSelect options={[]} value={f.sic_exclude} onChange={(v) => set("sic_exclude", v)} placeholder="…" />
           </Sec>
 
           <Sec title="Company website / URLs">

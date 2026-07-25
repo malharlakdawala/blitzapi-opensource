@@ -268,25 +268,40 @@ export function CreditsBadge() {
 // ---------------------------------------------------------------- Companies
 export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
   const { busy, err, run } = useRun();
-  const [f, setF] = useState({ industries: [], industries_exclude: [], employee_ranges: [], emp_min: "", emp_max: "",
+  const EMPTY_CO = { industries: [], industries_exclude: [], employee_ranges: [], emp_min: "", emp_max: "",
     keywords: [], keywords_exclude: [], names: [], names_exclude: [], company_types: [], founded_min: "", founded_max: "",
-    hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [], min_followers: "" });
+    hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [], min_followers: "",
+    revenue_min: "", revenue_max: "", traffic_min: "", traffic_max: "", adspend_min: "", adspend_max: "",
+    naics: [], naics_exclude: [], sic: [], sic_exclude: [],
+    funding_types: [], funding_types_exclude: [], funding_min: "", funding_max: "", funding_year_min: "", funding_year_max: "",
+    lead_investors: [], lead_investors_exclude: [] };
+  const [f, setF] = useState(EMPTY_CO);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const [rows, setRows] = useState([]);
   const [tam, setTam] = useState(null);
   const [limit, setLimit] = useState(50);
+  const nn = (x) => (x ? +x : null);
   const filters = () => ({
     person: {},
     company: {
       industries: f.industries, industries_exclude: f.industries_exclude,
       employee_ranges: f.employee_ranges,
-      employee_count: { min: f.emp_min ? +f.emp_min : null, max: f.emp_max ? +f.emp_max : null },
-      founded_year: { min: f.founded_min ? +f.founded_min : null, max: f.founded_max ? +f.founded_max : null },
+      employee_count: { min: nn(f.emp_min), max: nn(f.emp_max) },
+      founded_year: { min: nn(f.founded_min), max: nn(f.founded_max) },
       keywords: f.keywords, keywords_exclude: f.keywords_exclude,
       names: f.names, names_exclude: f.names_exclude, types: f.company_types,
       hq_countries: f.hq_countries, hq_states: f.hq_states, hq_cities: f.hq_cities,
       hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
-      min_followers: f.min_followers ? +f.min_followers : null,
+      min_followers: nn(f.min_followers),
+      revenue: { min: nn(f.revenue_min), max: nn(f.revenue_max) },
+      web_traffic: { min: nn(f.traffic_min), max: nn(f.traffic_max) },
+      ad_spend: { min: nn(f.adspend_min), max: nn(f.adspend_max) },
+      naics_codes: f.naics, naics_exclude: f.naics_exclude,
+      sic_codes: f.sic, sic_exclude: f.sic_exclude,
+      funding_types: f.funding_types, funding_types_exclude: f.funding_types_exclude,
+      total_funding: { min: nn(f.funding_min), max: nn(f.funding_max) },
+      last_funding_year: { min: nn(f.funding_year_min), max: nn(f.funding_year_max) },
+      lead_investors: f.lead_investors, lead_investors_exclude: f.lead_investors_exclude,
     },
   });
   const doSearch = (lim) => run(async () => {
@@ -307,7 +322,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
     <div className="mode">
       <aside className="filters">
         <div className="grouphdr grouphdr-row">Company filters
-          <button type="button" className="clear-link" onClick={() => { setF({ industries: [], industries_exclude: [], employee_ranges: [], emp_min: "", emp_max: "", keywords: [], keywords_exclude: [], names: [], names_exclude: [], company_types: [], founded_min: "", founded_max: "", hq_countries: [], hq_states: [], hq_cities: [], hq_sales_regions: [], hq_continents: [], min_followers: "" }); setTam(null); setRows([]); }}>Clear all</button>
+          <button type="button" className="clear-link" onClick={() => { setF(EMPTY_CO); setTam(null); setRows([]); }}>Clear all</button>
         </div>
         <Sec title="Industry &amp; keywords" open={true}>
           <label>Industries (include)</label>
@@ -359,6 +374,36 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         <Sec title="Reach">
           <label>Min LinkedIn followers</label>
           <input type="number" className="num" placeholder="e.g. 1000" value={f.min_followers} onChange={(e) => set("min_followers", e.target.value)} />
+        </Sec>
+        <Sec title="Revenue, funding &amp; spend">
+          <label>Annual revenue ($) <span className="hint">min / max</span></label>
+          <div className="row"><input type="number" className="num" placeholder="min" value={f.revenue_min} onChange={(e) => set("revenue_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.revenue_max} onChange={(e) => set("revenue_max", e.target.value)} /></div>
+          <label>Total funding raised ($)</label>
+          <div className="row"><input type="number" className="num" placeholder="min" value={f.funding_min} onChange={(e) => set("funding_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.funding_max} onChange={(e) => set("funding_max", e.target.value)} /></div>
+          <label>Funding stage <span className="hint">last round type</span></label>
+          <MultiSelect options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A…" />
+          <label>Funding stage — exclude</label>
+          <MultiSelect options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="…" />
+          <label>Last funding year</label>
+          <div className="row"><input type="number" className="num" placeholder="from" value={f.funding_year_min} onChange={(e) => set("funding_year_min", e.target.value)} /><input type="number" className="num" placeholder="to" value={f.funding_year_max} onChange={(e) => set("funding_year_max", e.target.value)} /></div>
+          <label>Lead investors — include</label>
+          <MultiSelect options={[]} value={f.lead_investors} onChange={(v) => set("lead_investors", v)} placeholder="Sequoia, a16z…" />
+          <label>Lead investors — exclude</label>
+          <MultiSelect options={[]} value={f.lead_investors_exclude} onChange={(v) => set("lead_investors_exclude", v)} placeholder="…" />
+          <label>Estimated ad spend ($/mo)</label>
+          <div className="row"><input type="number" className="num" placeholder="min" value={f.adspend_min} onChange={(e) => set("adspend_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.adspend_max} onChange={(e) => set("adspend_max", e.target.value)} /></div>
+        </Sec>
+        <Sec title="Traffic &amp; industry codes">
+          <label>Estimated web traffic (visits/mo) <span className="hint">min / max</span></label>
+          <div className="row"><input type="number" className="num" placeholder="min e.g. 50000" value={f.traffic_min} onChange={(e) => set("traffic_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.traffic_max} onChange={(e) => set("traffic_max", e.target.value)} /></div>
+          <label>NAICS codes — include <span className="hint">e.g. 541511</span></label>
+          <MultiSelect options={[]} value={f.naics} onChange={(v) => set("naics", v)} placeholder="541511, 511210…" />
+          <label>NAICS codes — exclude</label>
+          <MultiSelect options={[]} value={f.naics_exclude} onChange={(v) => set("naics_exclude", v)} placeholder="…" />
+          <label>SIC codes — include <span className="hint">e.g. 7372</span></label>
+          <MultiSelect options={[]} value={f.sic} onChange={(v) => set("sic", v)} placeholder="7372, 7389…" />
+          <label>SIC codes — exclude</label>
+          <MultiSelect options={[]} value={f.sic_exclude} onChange={(v) => set("sic_exclude", v)} placeholder="…" />
         </Sec>
       </aside>
       <main>
