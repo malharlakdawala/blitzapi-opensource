@@ -131,10 +131,12 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   font-size: 13px; background: var(--panel2); color: var(--text); }
 
 /* ---- collapsible sections ---- */
-.sec { border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px; background: var(--panel2); overflow: hidden; }
+/* overflow visible so a MultiSelect dropdown in the last field of a section isn't clipped */
+.sec { border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px; background: var(--panel2); overflow: visible; }
 .secsum { width: 100%; text-align: left; background: transparent; border: none; cursor: pointer;
-  padding: 10px 12px; font-weight: 600; font-size: 13px; color: var(--text);
+  padding: 10px 12px; font-weight: 600; font-size: 13px; color: var(--text); border-radius: 8px;
   display: flex; align-items: center; gap: 8px; user-select: none; }
+.sec.open .secsum { border-radius: 8px 8px 0 0; }
 .secsum:hover { background: #f6f8fb; }
 .seccaret { color: var(--muted); font-size: 10px; transition: transform .15s; display: inline-block; }
 .sec.open .seccaret { transform: rotate(90deg); }
