@@ -143,6 +143,13 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
   const [rows, setRows] = useState([]);
   const [limit, setLimit] = useState(25);
   const [note, setNote] = useState("");
+  const [total, setTotal] = useState(0);
+  const [blocked, setBlocked] = useState(0);
+  // Build the "N leads loaded of M matching · X with email" header from the current rows.
+  const mkNote = (rws) => {
+    const withEmail = rws.filter((l) => l.email).length;
+    return `${rws.length.toLocaleString()} leads loaded${total ? ` of ${total.toLocaleString()} matching` : ""}${withEmail ? ` · ${withEmail} with email` : ""}${blocked ? ` · ${blocked} blocked (DNC)` : ""}`;
+  };
 
   const norm = (leads) => (leads || []).map((l) => ({
     ...l,
@@ -153,20 +160,20 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
   const doSearch = (lim) => run(async () => {
     const res = await api.search(buildFilters(), lim);
     let leads = norm(res.leads);
-    let blocked = 0;
+    let blk = 0;
     if (client) {              // apply the client's DNC domains to the preview too (like Brent)
       try {
         const d = await api.getDnc(client);
         const dom = new Set((d.domains || []).map((x) => String(x).toLowerCase()));
         const before = leads.length;
         leads = leads.filter((l) => !dom.has(String(l.company_domain || "").toLowerCase()));
-        blocked = before - leads.length;
+        blk = before - leads.length;
       } catch { /* DNC fetch failed — show all rather than hide */ }
     }
-    setRows(leads);
+    const tot = res.total_results || 0;
+    setRows(leads); setTotal(tot); setBlocked(blk);
     const withEmail = leads.filter((l) => l.email).length;
-    const total = res.total_results || 0;
-    setNote(`${leads.length.toLocaleString()} leads loaded${total ? ` of ${total.toLocaleString()} matching` : ""}${withEmail ? ` · ${withEmail} with email` : ""}${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
+    setNote(`${leads.length.toLocaleString()} leads loaded${tot ? ` of ${tot.toLocaleString()} matching` : ""}${withEmail ? ` · ${withEmail} with email` : ""}${blk ? ` · ${blk} blocked (DNC)` : ""}`);
   });
 
   // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
@@ -174,19 +181,20 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
 
   // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
   const enrich = (kind) => run(async () => {
-    const next = [...rows]; let done = 0;
+    const next = [...rows]; let done = 0, found = 0;
     for (const r of next) {
       if (!r.linkedin_url) continue;
       if (kind === "email" && r.email) continue;
       if (kind === "phone" && r.phone) continue;
       try {
         const { result: d = {} } = await api.lookup(kind, { person_linkedin_url: r.linkedin_url });
-        if (kind === "email") { if (d.found && d.email) { r.email = d.email; r.email_status = "verified"; } else r.email_status = "not_found"; }
-        else { if (d.found && d.phone) { r.phone = d.phone; r.phone_status = "found"; } else r.phone_status = "not_found"; }
+        if (kind === "email") { if (d.found && d.email) { r.email = d.email; r.email_status = "verified"; found++; } else r.email_status = "not_found"; }
+        else { if (d.found && d.phone) { r.phone = d.phone; r.phone_status = "found"; found++; } else r.phone_status = "not_found"; }
         done++; setRows([...next]);
       } catch { /* skip this row, keep going */ }
     }
-    setNote(`Enriched ${done} ${kind}${done === 1 ? "" : "s"}`);
+    setNote(mkNote(next));   // refresh "· N with email" in the header
+    toast(`Enriched ${found} ${kind}${found === 1 ? "" : "s"} (checked ${done})`, found ? "success" : "info");
   });
 
   const enrichCompany = () => run(async () => {
@@ -202,7 +210,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
         done++; setRows([...next]);
       } catch { /* skip */ }
     }
-    setNote(`Company info added for ${done}/${urls.length}`);
+    toast(`Company info added for ${done}/${urls.length} compan${urls.length === 1 ? "y" : "ies"}`, done ? "success" : "info");
   });
 
   const toolbar = (
