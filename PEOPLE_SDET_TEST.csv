@@ -1,0 +1,68 @@
+category,control_clicked,action,count_or_result,status
+INCLUDE filter,Job titles > Include (CEO loose),Check TAM,"2,279,499",PASS
+INCLUDE filter,Job titles > Exact match [CEO],Check TAM,"1,024,516",PASS
+INCLUDE filter,Job titles > Also search headline (growth),Check TAM,"1,626,433",PASS
+INCLUDE filter,Seniority > C-Team (chip),Check TAM,"20,196,935",PASS
+INCLUDE filter,Function > Engineering (chip),Check TAM,"13,355,560",PASS
+INCLUDE filter,Countries GB+NL+DE (raw names resolve),Check TAM,"11,052,918",PASS
+INCLUDE filter,Cities > Amsterdam,Check TAM,"384,423",PASS
+INCLUDE filter,Continents > Europe (chip),Check TAM,"34,595,604",PASS
+INCLUDE filter,Sales regions > EMEA (chip),Check TAM,"48,006,707",PASS
+INCLUDE filter,Min LinkedIn connections 500,Check TAM,"60,241,607",PASS
+INCLUDE filter,Education > Stanford,Check TAM,"287,994",PASS
+INCLUDE filter,Industry > Software Development,Check TAM,"11,150,655",PASS
+INCLUDE filter,Keywords > fintech,Check TAM,"3,857,547",PASS
+INCLUDE filter,Company name > Google,Check TAM,"376,190",PASS
+INCLUDE filter,Company size bracket 51-200 (chip),Check TAM,"40,659,324",PASS
+INCLUDE filter,Exact headcount 11-1000,Check TAM,"139,140,015",PASS
+INCLUDE filter,Company type > Privately Held (chip),Check TAM,"126,948,494",PASS
+INCLUDE filter,Founded year 2015-2024,Check TAM,"28,868,475",PASS
+INCLUDE filter,Min company followers 10000,Check TAM,"156,748,740",PASS
+INCLUDE filter,Revenue min $10M,Check TAM,"101,050,250",PASS
+INCLUDE filter,Total funding min $50M,Check TAM,"8,087,970",PASS
+INCLUDE filter,Last funding year 2022-2024,Check TAM,"19,621,133",PASS
+INCLUDE filter,Funding stage > Series A,Check TAM,"903,024",PASS
+INCLUDE filter,Lead investors > Sequoia,Check TAM,"549,441",PASS
+INCLUDE filter,Estimated ad spend min $10k,Check TAM,"29,167,479",PASS
+INCLUDE filter,Estimated web traffic min 100k,Check TAM,"34,584,129",PASS
+INCLUDE filter,Web traffic tier = Low,Check TAM,"130,409,321",PASS
+INCLUDE filter,Web traffic tier = Medium,Check TAM,"24,506,277",PASS
+INCLUDE filter,Web traffic tier = High,Check TAM,"18,588,500",PASS
+INCLUDE filter,NAICS code 541511,Check TAM,"38,883,362",PASS
+INCLUDE filter,SIC code 7372,Check TAM,"1,422,096",PASS
+INCLUDE filter,HQ countries GB+DE,Check TAM,"18,877,749",PASS
+INCLUDE filter,HQ state California,Check TAM,"14,400,534",PASS
+INCLUDE filter,HQ city London,Check TAM,"6,162,693",PASS
+INCLUDE filter,HQ sales region EMEA (chip),Check TAM,"48,006,707",PASS
+INCLUDE filter,HQ continent Europe (chip),Check TAM,"34,595,604",PASS
+EXCLUDE filter,Countries exclude US (base GB+US),base to exclude,"41,443,669 -> 6,709,794 (=GB alone)",PASS
+EXCLUDE filter,Titles exclude senior (base manager),base to exclude,"41,839,379 -> 38,944,134",PASS
+EXCLUDE filter,Education exclude Harvard (base MBA),base to exclude,"9,862,559 -> 9,733,071",PASS
+EXCLUDE filter,Keywords exclude crypto (base fintech),base to exclude,"3,857,547 -> 3,741,360",PASS
+EXCLUDE filter,Names exclude Amazon (base Tech),base to exclude,"855,921 -> 855,914",PASS
+EXCLUDE filter,Industries exclude Financial Services (base kw fintech),base to exclude,"3,857,547 -> 2,443,273",PASS
+EXCLUDE filter,Company type exclude Public Company (base Software Dev),base to exclude,"11,150,655 -> 6,158,431",PASS
+EXCLUDE filter,Funding stage exclude Series A (base Seed+SerA),base to exclude,"2,204,588 -> 1,301,564",PASS
+EXCLUDE filter,NAICS exclude 541512 (base 541511+541512),base to exclude,"48,439,896 -> 16,308,844",PASS
+EXCLUDE filter,SIC exclude 7371 (base 7372+7371),base to exclude,"5,155,497 -> 1,422,096 (=7372 alone)",PASS
+EXCLUDE filter,Lead investors exclude Accel (base Sequoia+Accel),base to exclude,"609,398 -> 548,118",PASS
+ACTION button,Check TAM (audience size),click,"1,351 people match your filters",PASS
+ACTION button,Title-match estimator,click,"100% hold title now (50/50) -> ~1,351 current-role",PASS
+ACTION button,Tenure estimator,click,"10% new in role (5/50; 45 too-long) -> ~135",PASS
+ACTION button,Preview matches,click,"25 leads loaded of 1,351 matching, 25 rows rendered",PASS
+ACTION button,Preview > Load more,click,25 -> 50 rows,PASS
+ACTION button,Preview > Export CSV,click,"Exported 50 rows, file people-preview.csv downloaded",PASS
+ACTION button,Preview > Export XLSX,click,"Exported 50 rows, file people-preview.xlsx downloaded",PASS
+ACTION button,Preview > Enrich company,click,50 rows enriched with industry/size,PASS
+ACTION button,Section collapse/expand toggle,click,open<->closed toggles,PASS
+ACTION button,Clear all,click,0 chips remain (all filters reset),PASS
+ACTION button,Preset Save,click,PUT /api/presets 200 + stored in backend,PASS
+ACTION button,Preset Load,click,"toast 'Preset loaded', filters restored (incl new fields)",PASS
+ACTION button,Preset Delete,click,removed from backend (confirmed via API),PASS
+ACTION button,DNC (no client selected),click,inline hint 'Pick a client first',PASS
+ACTION button,Blocklist tab chip select,click,Template selected (chip highlighted),PASS
+ACTION button,Run pull (full end-to-end earlier),click,"300 fetched -> 107 sendable, 0 errors, valid workbook",PASS
+ACTION button,Download run workbook,click,"http 200, 223KB xlsx, 5 sheets, real emails + Used In col",PASS
+REJECTION,Countries paste Nordics+Atlantis,type list,rejected in red panel (not added as chips),PASS
+RESOLUTION,Raw country names (United Kingdom -> GB),type,resolved to ISO-2 code server+client,PASS
+QUALITY,Console errors during entire session,monitor,0 errors / 0 unhandled rejections,PASS
