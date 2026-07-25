@@ -101,6 +101,7 @@ export default function App() {
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
   const [selectedPreset, setSelectedPreset] = useState("");
+  const [presetHint, setPresetHint] = useState("");
   const [resolvedUrls, setResolvedUrls] = useState([]);
   const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm
   const [rejectedSug, setRejectedSug] = useState([]);   // suggestion domains the user unchecked
@@ -297,9 +298,10 @@ export default function App() {
   });
 
   const savePreset = () => run("preset", async () => {
-    if (!presetName) { toast("Enter a preset name", "error"); return; }
+    if (!presetName.trim()) { setPresetHint("Type a name in the box above, then Save."); return; }
     await api.savePreset(presetName, buildFilters());
     setPresets((await api.listPresets()).presets);
+    setPresetHint("");
     toast(`Preset "${presetName}" saved`, "success");
   });
 
@@ -332,7 +334,7 @@ export default function App() {
   });
 
   const deletePreset = (name) => run("preset", async () => {
-    if (!name) { toast("Pick a preset to delete first.", "error"); return; }
+    if (!name) { setPresetHint("↑ Pick a preset from the list first, then delete."); return; }
     if (!window.confirm(`Delete preset "${name}"? This can't be undone.`)) return;
     await api.deletePreset(name);
     setPresets((await api.listPresets()).presets);
@@ -385,19 +387,20 @@ export default function App() {
           <div className="presetbar">
             <label className="presetlbl">Saved ICP presets</label>
             <div className="presetrow">
-              <select value={selectedPreset} onChange={(e) => setSelectedPreset(e.target.value)}>
+              <select value={selectedPreset} onChange={(e) => { setSelectedPreset(e.target.value); setPresetHint(""); }}>
                 <option value="">— Load a preset —</option>
                 {presets.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
               <button className="ghost sm" disabled={busy || !selectedPreset} onClick={() => loadPreset(selectedPreset)}>Load</button>
             </div>
             <div className="presetrow">
-              <input placeholder="Name this ICP, e.g. Client A CMOs" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+              <input placeholder="Name this ICP, e.g. Client A CMOs" value={presetName} onChange={(e) => { setPresetName(e.target.value); setPresetHint(""); }} />
               <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
             </div>
             <button type="button" className="preset-link" disabled={busy} onClick={() => deletePreset(selectedPreset)}>
               {selectedPreset ? `Delete “${selectedPreset}”` : "Delete selected preset"}
             </button>
+            {presetHint && <div className="preset-hint">{presetHint}</div>}
           </div>
 
           <div className="grouphdr">Person filters</div>
