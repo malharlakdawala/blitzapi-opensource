@@ -17,7 +17,7 @@ import httpx
 
 from .config import get_settings
 from .industries import resolve as resolve_industries
-from .models import SearchFilter
+from .models import SearchFilter, resolve_country
 
 MAX_RESULTS = 50            # hard Blitz cap; 422 if exceeded
 MAX_COMPANY_URLS = 50       # hard Blitz cap on company.linkedin_url array
@@ -129,8 +129,8 @@ class BlitzClient:
         if p.min_connections:
             people["min_connections"] = p.min_connections
         loc: dict[str, Any] = {}
-        countries = [x.upper() for x in p.countries]
-        excl = {x.upper() for x in p.countries_exclude}
+        countries = [resolve_country(x) for x in p.countries]           # name/alias -> ISO-2 (safety net)
+        excl = {resolve_country(x) for x in p.countries_exclude}
         countries = [c for c in countries if c not in excl]          # subtract excludes
         if countries:
             loc["country_code"] = countries                          # NESTED — the correct shape
@@ -214,7 +214,7 @@ class BlitzClient:
         if job_function:
             body["job_function"] = job_function
         if country_code:
-            body["country_code"] = [c.upper() for c in country_code]
+            body["country_code"] = [resolve_country(c) for c in country_code]
         if sales_region:
             body["sales_region"] = sales_region
         if min_connections_count:
@@ -316,7 +316,7 @@ def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
 
     hq: dict[str, Any] = {}
     if c.hq_countries:
-        hq["country_code"] = [x.upper() for x in c.hq_countries]
+        hq["country_code"] = [resolve_country(x) for x in c.hq_countries]
     if c.hq_states:
         hq["state"] = {"include": c.hq_states}
     if c.hq_cities:

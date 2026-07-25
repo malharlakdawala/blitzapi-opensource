@@ -42,6 +42,33 @@ def _load_countries() -> list[tuple[str, str]]:
 
 COUNTRIES = _load_countries()
 
+# name/alias -> ISO-2 code, so a country NAME that reaches the API (stale client, LLM output, a
+# pasted "United Kingdom") still resolves to a code Blitz accepts instead of erroring the whole
+# count. Mirrors the frontend's resolver — belt-and-suspenders.
+import re as _re
+_NAME2CODE: dict[str, str] = {}
+for _code, _name in COUNTRIES:
+    _NAME2CODE[_name.lower()] = _code.upper()
+    _NAME2CODE[_code.lower()] = _code.upper()
+_NAME2CODE.update({
+    "usa": "US", "u.s.": "US", "u.s.a.": "US", "u.s.a": "US", "america": "US",
+    "united states of america": "US", "uk": "GB", "u.k.": "GB", "britain": "GB",
+    "great britain": "GB", "england": "GB", "holland": "NL", "the netherlands": "NL",
+    "uae": "AE", "united arab emirates": "AE", "south korea": "KR", "north korea": "KP",
+    "czech republic": "CZ", "czechia": "CZ", "russia": "RU",
+})
+
+
+def resolve_country(x: str) -> str:
+    """Resolve a country name / alias / 'Name (XX)' label to its ISO-2 code; pass a valid code through."""
+    if not x:
+        return x
+    s = str(x).strip()
+    m = _re.match(r"^(.*?)\s*\(([A-Za-z]{2})\)\s*$", s)   # 'United Kingdom (GB)' -> GB
+    if m:
+        return m.group(2).upper()
+    return _NAME2CODE.get(s.lower(), s.upper())
+
 
 # ----------------------------------------------------------------- include/exclude helper
 class IncludeExclude(BaseModel):
