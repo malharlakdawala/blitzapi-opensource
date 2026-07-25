@@ -20,6 +20,7 @@ export const api = {
   health: () => req("/health"),
   enums: () => req("/api/enums"),
   blocklists: () => req("/api/blocklists"),
+  blocklistPreview: (tabs) => req("/api/blocklists/preview", "POST", { tabs }),
   parse: (text) => req("/api/parse", "POST", { text }),
   count: (filters) => req("/api/count", "POST", filters),
   validateIndustries: (values) => req("/api/industries/validate", "POST", values),

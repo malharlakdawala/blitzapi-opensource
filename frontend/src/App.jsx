@@ -103,6 +103,14 @@ export default function App() {
   const [unresolved, setUnresolved] = useState([]);
   const [blk, setBlk] = useState({ configured: false, tabs: [] });
   const [selBlk, setSelBlk] = useState([]);
+  const [blkLoaded, setBlkLoaded] = useState(null);   // # domains loaded for the selected tabs (verify it works)
+  useEffect(() => {
+    if (!selBlk.length) { setBlkLoaded(null); return; }
+    let alive = true;
+    setBlkLoaded("…");
+    api.blocklistPreview(selBlk).then((r) => alive && setBlkLoaded(r.count)).catch(() => alive && setBlkLoaded(null));
+    return () => { alive = false; };
+  }, [selBlk]);
   const [adv, setAdv] = useState(false);
   const [forcefit, setForcefit] = useState([]);
   const [spMap, setSpMap] = useState("");
@@ -616,6 +624,9 @@ export default function App() {
             <div className="chips">{blk.tabs.map((t) => (
               <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
             ))}</div>
+            {blkLoaded != null && (
+              <div className="okmsg">✓ {blkLoaded === "…" ? "loading…" : `${Number(blkLoaded).toLocaleString()} blocked domain${blkLoaded === 1 ? "" : "s"} loaded`} from {selBlk.length} tab{selBlk.length === 1 ? "" : "s"} — companies matching these are dropped in the pull.</div>
+            )}
             {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact) and dropped before spending credits.</div>}
             {blk.tabs.length > 0 && <div className="hint">Applied per-lead at Preview / Pull — Blitz can't exclude companies server-side, so <b>TAM won't change</b>. Blocked ones show in Preview (“N blocked”) and the <b>Dropped: blocklist</b> tile.</div>}
           </Sec>
@@ -701,7 +712,7 @@ export default function App() {
                   {[["Fetched", "Fetched (raw leads)"], ["ICP passed", "ICP passed (total)"], ["Sendable ✉", "Sendable (verified email)"],
                     ["Catch-all", "Catch-all (unverifiable domain)"],
                     ["No/unverified email", "Passed - no/unverified email"], ["Manual review", "Manual review"], ["Failed ICP", "Failed ICP"],
-                    ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
+                    ["Blocklist loaded", "Blocklist domains loaded"], ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
                     ["Dropped: filters", "Dropped - post-fetch filter"], ["Dropped: cap", "Dropped - per-company cap"]]
                     .map(([label, key]) => (
                       <div className={`fitem${(job.summary[key] ?? 0) === 0 ? " zero" : ""}`} key={key}><span className="fnum">{job.summary[key] ?? 0}</span><span className="flabel">{label}</span></div>
