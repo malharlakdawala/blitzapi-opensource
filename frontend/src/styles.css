@@ -144,8 +144,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .presetrow { display: flex; gap: 6px; }
 .presetrow select, .presetrow input { flex: 1; min-width: 0; }
 .presetrow .ghost.sm { flex: 0 0 auto; }
-.ghost.danger { border-color: rgba(220,38,38,.5); color: #b91c1c; }
-.ghost.danger:hover:not(:disabled) { background: rgba(220,38,38,.08); }
+.preset-link { align-self: flex-start; background: none; border: none; padding: 2px 0; margin-top: 2px;
+  color: #b91c1c; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.preset-link:hover:not(:disabled) { color: #991b1b; }
+.preset-link:disabled { color: var(--muted); cursor: default; text-decoration: none; opacity: .6; }
 
 /* ---- chips ---- */
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }

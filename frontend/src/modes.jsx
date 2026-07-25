@@ -29,13 +29,14 @@ function Chips({ options, sel, onT }) {
 }
 
 // generic results table with a right-aligned toolbar
-function ResultsTable({ title, columns, rows, toolbar, busy, empty }) {
+function ResultsTable({ title, subtitle, columns, rows, toolbar, busy, empty }) {
   return (
     <div className="card">
-      <div className="toolbar" style={{ marginBottom: 12 }}>
+      <div className="toolbar" style={{ marginBottom: subtitle ? 4 : 12 }}>
         <div className="toolbar-title">{title} {rows.length > 0 && <span className="hint">{rows.length} shown</span>}</div>
         <div className="toolbar-right">{toolbar}</div>
       </div>
+      {subtitle && <div className="hint" style={{ marginBottom: 12 }}>{subtitle}</div>}
       {busy && rows.length === 0 && <div className="skeleton-rows"><span /><span /><span /></div>}
       {!busy && rows.length === 0 && <div className="muted">{empty || "No results yet — run a search."}</div>}
       {rows.length > 0 && (
@@ -149,7 +150,8 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
       } catch { /* DNC fetch failed — show all rather than hide */ }
     }
     setRows(leads);
-    setNote(`${res.icp_passed} ICP-passed${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
+    const withEmail = leads.filter((l) => l.email).length;
+    setNote(`${leads.length} shown · ${res.icp_passed} passed ICP${withEmail ? ` · ${withEmail} with email` : ""}${blocked ? ` · ${blocked} blocked (DNC)` : ""}`);
   });
 
   // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
@@ -202,7 +204,8 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
     <div className="preview-wrap">
       {err && <div className="err">{err}</div>}
       {(rows.length > 0 || busy) && (
-        <ResultsTable title={note ? `Sample & enrich — ${note}` : "Sample & enrich"} columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
+        <ResultsTable title="Preview — live sample" subtitle={`${note ? note + " · " : ""}A quick sample to sanity-check your filters. Nothing is saved yet — click 🚀 Run pull to collect, verify emails & export the whole audience.`}
+          columns={PREVIEW_COLS} rows={rows} toolbar={toolbar} busy={busy}
           empty="No matches — adjust filters and preview again." />
       )}
     </div>

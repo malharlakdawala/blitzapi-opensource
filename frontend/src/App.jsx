@@ -332,7 +332,7 @@ export default function App() {
   });
 
   const deletePreset = (name) => run("preset", async () => {
-    if (!name) { toast("Pick a preset to delete", "error"); return; }
+    if (!name) { toast("Pick a preset to delete first.", "error"); return; }
     if (!window.confirm(`Delete preset "${name}"? This can't be undone.`)) return;
     await api.deletePreset(name);
     setPresets((await api.listPresets()).presets);
@@ -390,12 +390,14 @@ export default function App() {
                 {presets.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
               <button className="ghost sm" disabled={busy || !selectedPreset} onClick={() => loadPreset(selectedPreset)}>Load</button>
-              <button className="ghost sm danger" disabled={busy || !selectedPreset} onClick={() => deletePreset(selectedPreset)}>Delete</button>
             </div>
             <div className="presetrow">
               <input placeholder="Name this ICP, e.g. Client A CMOs" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
               <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
             </div>
+            <button type="button" className="preset-link" disabled={busy} onClick={() => deletePreset(selectedPreset)}>
+              {selectedPreset ? `Delete “${selectedPreset}”` : "Delete selected preset"}
+            </button>
           </div>
 
           <div className="grouphdr">Person filters</div>
@@ -680,7 +682,8 @@ export default function App() {
 
           {tam && (
             <div className="card">
-              <div className="tam">TAM: <b>{tam.total_results.toLocaleString()}</b> people match your filters</div>
+              <div className="tam"><b>{tam.total_results.toLocaleString()}</b> people match your filters <span className="hint">(your total audience — “TAM”)</span></div>
+              <div className="hint" style={{ marginTop: 2 }}>Preview a sample below to check quality, or 🚀 Run pull to collect, verify emails &amp; export them.</div>
               {tam.industries_unmatched?.length > 0 && (
                 <div className="warn">⚠ {tam.industries_unmatched.length} industry value(s) NOT recognized, so they were <b>NOT applied</b>: {tam.industries_unmatched.join(", ")}. Pick them from the Industry dropdown so they map to Blitz (otherwise the count is inflated).</div>
               )}
@@ -692,7 +695,7 @@ export default function App() {
 
           <PeoplePreview ref={previewRef} buildFilters={buildFilters} client={client} />
 
-          {!tam && !job && <div className="empty">Set your filters, then <b>Check TAM</b> or <b>Preview matches</b> to size and sample your audience.</div>}
+          {!tam && !job && <div className="empty">Set your filters on the left, then:<br /><b>📊 Check TAM</b> = how many people match · <b>🔎 Preview matches</b> = see a live sample · <b>🚀 Run pull</b> = collect, verify &amp; export them all.</div>}
           </>)}
 
           {tab === "pulls" && err && <div className="err">{err}</div>}
