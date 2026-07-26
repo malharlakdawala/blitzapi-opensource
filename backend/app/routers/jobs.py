@@ -91,15 +91,16 @@ async def export_run_xlsx(job_id: str):
     by_tab: dict[str, list[dict]] = {}
     for r in rows:
         by_tab.setdefault(r.get("_tab", "Raw_Leads"), []).append(r)
-    wb = Workbook()
-    wb.remove(wb.active)
+    # write_only streams rows straight to disk instead of holding the whole workbook in RAM —
+    # a 5000-goal run (~12k rows x 78 cols x 6 sheets) otherwise OOMs Render's 512MB tier (500).
+    wb = Workbook(write_only=True)
     for tab in _LEAD_TABS:
         trows = by_tab.get(tab)
         if not trows:
             continue
         ws = wb.create_sheet(tab[:31])
-        ws.append(CANONICAL_HEADER)
         ws.freeze_panes = "A2"
+        ws.append(CANONICAL_HEADER)
         for r in trows:
             ws.append([r.get(c, "") for c in CANONICAL_HEADER])
     if not wb.sheetnames:                       # every tab empty — still hand back a valid file
