@@ -22,6 +22,17 @@ router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 _LEAD_TABS = ["ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
               "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"]
 
+# Illegal XML control chars that openpyxl rejects (and that corrupt an Excel CSV import). Blitz data
+# occasionally carries them; scrub every exported cell + cap at Excel's 32767 per-cell limit.
+_ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _cell(v):
+    if isinstance(v, str):
+        v = _ILLEGAL_XML.sub("", v)
+        return v[:32767] if len(v) > 32767 else v
+    return v
+
 
 def _load_run_leads(job_id: str) -> list[dict]:
     """Every routed lead for a finished/interrupted run (persisted to <job>/leads.jsonl)."""
@@ -86,17 +97,7 @@ async def list_jobs() -> dict:
 async def export_run_xlsx(job_id: str):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
     overwritten by later runs. This is the per-run deliverable Tim asked to keep."""
-    import re as _re
     from openpyxl import Workbook
-    # openpyxl rejects illegal XML control chars (\x00-\x08 \x0b \x0c \x0e-\x1f) with
-    # IllegalCharacterError -> 500. Real Blitz data occasionally carries them; CSV tolerates
-    # them but xlsx doesn't, so scrub every cell. Also cap absurd cell lengths (Excel limit 32767).
-    _ILLEGAL = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-    def _cell(v):
-        if isinstance(v, str):
-            v = _ILLEGAL.sub("", v)
-            return v[:32767] if len(v) > 32767 else v
-        return v
     rows = _load_run_leads(job_id)
     by_tab: dict[str, list[dict]] = {}
     for r in rows:
@@ -132,7 +133,7 @@ async def export_run_csv(job_id: str):
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
     for r in rows:
-        w.writerow({c: r.get(c, "") for c in cols})
+        w.writerow({c: _cell(r.get(c, "")) for c in cols})
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{_fname(job_id, "csv")}"'})
