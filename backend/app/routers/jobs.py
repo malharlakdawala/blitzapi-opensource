@@ -86,13 +86,23 @@ async def list_jobs() -> dict:
 async def export_run_xlsx(job_id: str):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
     overwritten by later runs. This is the per-run deliverable Tim asked to keep."""
+    import re as _re
     from openpyxl import Workbook
+    # openpyxl rejects illegal XML control chars (\x00-\x08 \x0b \x0c \x0e-\x1f) with
+    # IllegalCharacterError -> 500. Real Blitz data occasionally carries them; CSV tolerates
+    # them but xlsx doesn't, so scrub every cell. Also cap absurd cell lengths (Excel limit 32767).
+    _ILLEGAL = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+    def _cell(v):
+        if isinstance(v, str):
+            v = _ILLEGAL.sub("", v)
+            return v[:32767] if len(v) > 32767 else v
+        return v
     rows = _load_run_leads(job_id)
     by_tab: dict[str, list[dict]] = {}
     for r in rows:
         by_tab.setdefault(r.get("_tab", "Raw_Leads"), []).append(r)
     # write_only streams rows straight to disk instead of holding the whole workbook in RAM —
-    # a 5000-goal run (~12k rows x 78 cols x 6 sheets) otherwise OOMs Render's 512MB tier (500).
+    # a 5000-goal run (~12k rows x 78 cols x 6 sheets) otherwise OOMs Render's 512MB tier.
     wb = Workbook(write_only=True)
     for tab in _LEAD_TABS:
         trows = by_tab.get(tab)
@@ -102,7 +112,7 @@ async def export_run_xlsx(job_id: str):
         ws.freeze_panes = "A2"
         ws.append(CANONICAL_HEADER)
         for r in trows:
-            ws.append([r.get(c, "") for c in CANONICAL_HEADER])
+            ws.append([_cell(r.get(c, "")) for c in CANONICAL_HEADER])
     if not wb.sheetnames:                       # every tab empty — still hand back a valid file
         wb.create_sheet("Leads").append(CANONICAL_HEADER)
     fd, path = tempfile.mkstemp(suffix=".xlsx")
