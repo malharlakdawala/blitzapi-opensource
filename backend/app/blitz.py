@@ -136,9 +136,9 @@ class BlitzClient:
                 edu["exclude"] = p.education_exclude
             people["education"] = edu
         loc: dict[str, Any] = {}
-        countries = [resolve_country(x) for x in p.countries]           # name/alias -> ISO-2 (safety net)
-        excl = {resolve_country(x) for x in p.countries_exclude}
-        countries = [c for c in countries if c not in excl]          # subtract excludes
+        countries = [cc for x in p.countries if (cc := resolve_country(x))]     # name/alias -> ISO-2; drop unknowns
+        excl = {cc for x in p.countries_exclude if (cc := resolve_country(x))}
+        countries = [cc for cc in countries if cc not in excl]        # subtract excludes
         if countries:
             loc["country_code"] = countries                          # NESTED — the correct shape
         if p.cities:
@@ -221,7 +221,9 @@ class BlitzClient:
         if job_function:
             body["job_function"] = job_function
         if country_code:
-            body["country_code"] = [resolve_country(c) for c in country_code]
+            codes = [rc for x in country_code if (rc := resolve_country(x))]
+            if codes:
+                body["country_code"] = codes
         if sales_region:
             body["sales_region"] = sales_region
         if min_connections_count:
@@ -362,7 +364,9 @@ def _build_company_filter(c, company_url_shard: Optional[list[str]]) -> dict:
 
     hq: dict[str, Any] = {}
     if c.hq_countries:
-        hq["country_code"] = [resolve_country(x) for x in c.hq_countries]
+        hq_codes = [rc for x in c.hq_countries if (rc := resolve_country(x))]
+        if hq_codes:
+            hq["country_code"] = hq_codes
     if c.hq_states:
         hq["state"] = {"include": c.hq_states}
     if c.hq_cities:

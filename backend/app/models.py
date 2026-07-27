@@ -67,15 +67,20 @@ _NAME2CODE.update({
 })
 
 
+_VALID_CODES = {c.upper() for c, _ in COUNTRIES}         # every real ISO-2 code
+
 def resolve_country(x: str) -> str:
-    """Resolve a country name / alias / 'Name (XX)' label to its ISO-2 code; pass a valid code through."""
+    """Resolve a country name / alias / 'Name (XX)' label to its ISO-2 code. An unknown value returns
+    "" (drop it) — every real code + name is in the map above, so a miss is genuine garbage; forwarding
+    it (e.g. 'WAKANDA') would make Blitz reject the whole request. Callers must skip empties."""
     if not x:
-        return x
+        return ""
     s = str(x).strip()
     m = _re.match(r"^(.*?)\s*\(([A-Za-z]{2})\)\s*$", s)   # 'United Kingdom (GB)' -> GB
     if m:
-        return m.group(2).upper()
-    return _NAME2CODE.get(s.lower(), s.upper())
+        code = m.group(2).upper()
+        return code if code in _VALID_CODES else ""
+    return _NAME2CODE.get(s.lower(), "")
 
 
 # ----------------------------------------------------------------- include/exclude helper
