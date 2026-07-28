@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 import uuid
 from pathlib import Path
@@ -284,6 +285,28 @@ class JobManager:
                 db.run_mark(jid, "cancelled", "interrupted by a server restart (no checkpoint to resume)")
         return resumed
 
+    def _crumb(self, job_id: str, tag: str) -> None:
+        """Append a timestamped breadcrumb + current RSS to <job>/crumbs.log on the persistent disk.
+        Survives an OOM/segfault/health-kill, so the LAST crumb pinpoints where the process died —
+        even when nothing is caught in Python. Read via GET /api/jobs/{id}/crumbs. Diagnostic only."""
+        try:
+            rss = ""
+            try:
+                with open("/proc/self/status", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("VmRSS:"):
+                            rss = f"{int(line.split()[1]) // 1024}MB"
+                            break
+            except Exception:  # noqa: BLE001
+                pass
+            p = JOBS_DIR / job_id / "crumbs.log"
+            with p.open("a", encoding="utf-8") as fh:
+                fh.write(f"{time.time():.1f} rss={rss} {tag}\n")
+                fh.flush()
+                os.fsync(fh.fileno())          # force to disk so a hard kill can't lose the last crumb
+        except Exception:  # noqa: BLE001 — diagnostics must never break a run
+            pass
+
     def list(self) -> list[dict]:
         from . import db
         return db.run_list(limit=100)          # history from the DB (SQLite / Supabase)
@@ -325,10 +348,13 @@ class JobManager:
         async with _HEAVY_LOCK:
             try:
                 meta["status"] = "running"
+                self._crumb(job_id, "run_start")
                 # reads the blocklist Google Sheet (blocking gspread) -> thread so it can't stall health checks
                 blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
+                self._crumb(job_id, f"blocklist_done size={blk.size}")
                 dnc = DncFilter(cfg.client, cfg.client_blocklists)   # per-client file DNC (emails + domains)
                 used = load_used(cfg.client) if cfg.client else {}
+                self._crumb(job_id, f"dnc+used_done used={len(used)}")
                 meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
                                              "blocklist_domains": blk.size,
                                              "blocked_domain_dnc": 0, "blocked_email": 0})
@@ -357,10 +383,12 @@ class JobManager:
                 # ONE append-capable output object, reused across every chunk (progressive delivery).
                 # On resume, DON'T wipe the sheet — keep the rows already delivered, keep appending.
                 # make_output opens the sheet (+ wipes tabs on a fresh run) via blocking gspread -> thread.
+                self._crumb(job_id, f"make_output_start resuming={resuming} seen={len(seen)}")
                 out = await asyncio.to_thread(
                     make_output, job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}", resuming)
                 meta["location"] = out.location
                 self._save(job_id)
+                self._crumb(job_id, "make_output_done")
 
                 # Persist every routed lead to <job>/leads.jsonl so a per-run workbook is downloadable
                 # from Pulls forever — independent of the single Google Sheet (which each run overwrites).
@@ -380,9 +408,13 @@ class JobManager:
                         break
                     if state["collected"] >= raw_cap or state["pages"] >= 800:
                         break
+                    self._crumb(job_id, f"collect_start chunk={state['chunk']} shard={state['shard_idx']} "
+                                        f"cursor={'y' if state.get('cursor') else 'n'} collected={state['collected']}")
                     chunk = await self._collect_chunk(job_id, cfg, blk, dnc, shards, state, seen, CHUNK, raw_cap)
+                    self._crumb(job_id, f"collect_done got={len(chunk)}")
                     if chunk:
                         leads = await self._process(job_id, cfg, chunk, used, dnc)
+                        self._crumb(job_id, f"process_done leads={len(leads)}")
                         # tally catch-all verdicts — leads at catch-all domains (e.g. Google) can't be
                         # confirmed sendable; surfacing this explains a low/zero sendable count honestly.
                         state["catch_all"] = state.get("catch_all", 0) + sum(
@@ -391,7 +423,9 @@ class JobManager:
                             leads = self._apply_company_cap(state, leads, per_company_cap)
                         buckets = self._route(leads)
                         if cfg.enrich_colleagues:
+                            self._crumb(job_id, f"colleagues_start n={len(buckets['ICP_Passed_With_Email'])}")
                             await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
+                            self._crumb(job_id, "colleagues_done")
                         # gspread writes are SYNCHRONOUS and can take >5s — run them in a thread so
                         # the single event loop stays free to answer Render's 5s health check.
                         with leads_path.open("a", encoding="utf-8") as lf:
@@ -499,9 +533,11 @@ class JobManager:
                         break
                     shard = shards[state["shard_idx"]]
                     page_size = max(1, min(50, chunk_target - len(new)))
+                    self._crumb(job_id, f"blitz_search p={state['pages']} shard_idx={state['shard_idx']} size={page_size}")
                     resp = await blitz.search_people(cfg.filters, max_results=page_size,
                                                      cursor=state["cursor"], company_url_shard=shard)
                     rows = resp.get("results") or []
+                    self._crumb(job_id, f"blitz_search_ret rows={len(rows)}")
                     added = 0
                     for r in rows:
                         key = (r.get("linkedin_url") or "").lower()
@@ -574,15 +610,18 @@ class JobManager:
         # 2) classify (batched) + ICP score — no enrichment required
         meta["phase"] = "classify"
         self._save(job_id)
+        self._crumb(job_id, f"classify_start leads={len(leads)}")
         await self._batch_classify(llm, cfg, leads, title_cache)
         for lead in leads:
             self._finalize_score(cfg, lead, title_cache)
+        self._crumb(job_id, "classify_done")
 
         # 3) enrich ONLY deliverable leads (ICP-passed or manual-review)
         deliverable = [l for l in leads if l.get("_passed") or l.get("_manual")]
         meta["phase"] = "enrich"
         meta["deliverable"] = len(deliverable)
         self._save(job_id)
+        self._crumb(job_id, f"enrich_start deliverable={len(deliverable)}")
         done = 0
         try:
             async with BlitzClient() as blitz:
@@ -595,13 +634,16 @@ class JobManager:
                     if done % 25 == 0:
                         self._save(job_id)
                 await asyncio.gather(*(enrich(l) for l in deliverable))
+                self._crumb(job_id, "enrich_done")
 
                 # 3b) email recovery — synthesize first.last@domain for passers Blitz gave no email,
                 #     MV-verify, promote only confirmed-deliverable (no catch-all promotion)
                 if cfg.recover_emails:
                     meta["phase"] = "recover"
                     self._save(job_id)
+                    self._crumb(job_id, "recover_start")
                     await self._recover_emails(mv, deliverable)
+                    self._crumb(job_id, "recover_done")
         finally:
             await mv.aclose()
 
@@ -610,7 +652,9 @@ class JobManager:
         if deliverable:
             meta["phase"] = "normalize"
             self._save(job_id)
+            self._crumb(job_id, "normalize_start")
             await self._batch_normalize(llm, cfg, deliverable)
+            self._crumb(job_id, "normalize_done")
         self._apply_social_proof(cfg, leads)
 
         # 3d) per-client DNC email removal (email unknown until now) — blank + mark not sendable

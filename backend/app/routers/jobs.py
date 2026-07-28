@@ -93,6 +93,17 @@ async def list_jobs() -> dict:
     return {"jobs": manager.list()}
 
 
+@router.get("/{job_id}/crumbs")
+async def job_crumbs(job_id: str, tail: int = 60) -> dict:
+    """Diagnostic: the last N execution breadcrumbs for a run (persisted to disk, survive a hard
+    kill). The final crumb pinpoints where the process died when nothing was caught in Python."""
+    p = JOBS_DIR / job_id / "crumbs.log"
+    if not p.exists():
+        return {"job_id": job_id, "crumbs": []}
+    lines = p.read_text(encoding="utf-8").splitlines()
+    return {"job_id": job_id, "crumbs": lines[-tail:]}
+
+
 @router.get("/{job_id}/export.xlsx")
 async def export_run_xlsx(job_id: str):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
