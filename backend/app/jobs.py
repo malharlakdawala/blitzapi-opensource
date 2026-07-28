@@ -41,6 +41,14 @@ _REGISTRY: dict[str, dict] = {}
 
 # Auto-resume this many times before giving up on a run (crash-loop guard — see resume_pending).
 MAX_AUTO_RESUME = 3
+
+# Peak-memory guards for the per-chunk fan-outs. Without these, a chunk where many leads pass fires
+# ONE concurrent task PER lead — for colleagues that's one full company-staff page (~50 people) +
+# ~4 colleague enrichments each held in memory at once. On a high pass-rate chunk that spike OOM-kills
+# the container (the 10,629-goal run died at chunk 26 this way). Rate limiters bound request THROUGHPUT
+# but not the number of in-flight response objects — these semaphores bound the object count.
+COLLEAGUE_CONCURRENCY = 6      # heavy: each op pulls a staff page + enriches ~4 colleagues
+RECOVER_CONCURRENCY = 10       # lighter: sequential MV verifies per lead
 _CANCEL: set[str] = set()          # job ids requested to stop; the run loop checks this between chunks
 _HEAVY_LOCK = asyncio.Lock()
 
@@ -720,22 +728,24 @@ class JobManager:
         targets = [l for l in leads if not l.get("email") and l.get("_passed")]
         if not targets:
             return
+        sem = asyncio.Semaphore(RECOVER_CONCURRENCY)     # bound in-flight task count
 
         async def one(lead):
-            dom = lead.get("company_domain") or ""
-            for cand in pattern_candidates(lead.get("first_name", ""), lead.get("last_name", ""), dom):
-                res = await mv.verify(cand)
-                if res["result"] == "ok":
-                    lead["email"] = cand
-                    lead["email_source"] = "synthesized_pattern"
-                    lead["blitz_email_status"] = "synthesized"
-                    lead["domain_match"] = "yes"          # same corporate domain by construction
-                    lead["name_match"] = name_match(cand, lead.get("first_name", ""), lead.get("last_name", ""))
-                    lead["verification_provider"] = "MillionVerifier"
-                    lead["verification_status"] = res["result"]
-                    lead["verification_quality"] = res["quality"]
-                    lead["sendable"] = True
-                    return
+            async with sem:
+                dom = lead.get("company_domain") or ""
+                for cand in pattern_candidates(lead.get("first_name", ""), lead.get("last_name", ""), dom):
+                    res = await mv.verify(cand)
+                    if res["result"] == "ok":
+                        lead["email"] = cand
+                        lead["email_source"] = "synthesized_pattern"
+                        lead["blitz_email_status"] = "synthesized"
+                        lead["domain_match"] = "yes"          # same corporate domain by construction
+                        lead["name_match"] = name_match(cand, lead.get("first_name", ""), lead.get("last_name", ""))
+                        lead["verification_provider"] = "MillionVerifier"
+                        lead["verification_status"] = res["result"]
+                        lead["verification_quality"] = res["quality"]
+                        lead["sendable"] = True
+                        return
         await asyncio.gather(*(one(l) for l in targets))
 
     async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:
@@ -1014,14 +1024,16 @@ class JobManager:
             return
         mv = MillionVerifier()
         seen: set[str] = set()
+        sem = asyncio.Semaphore(COLLEAGUE_CONCURRENCY)   # bound peak memory (staff pages are large)
         try:
             async with BlitzClient() as blitz:
                 async def one(lead):
                     cu = lead.get("company_linkedin_url")
                     if not cu:
                         return
-                    picks = await find_colleagues_for_lead(blitz, lead, cu, n=3, seen=seen)
-                    picks = await enrich_and_verify(blitz, mv, picks, website=lead.get("website", ""))
+                    async with sem:
+                        picks = await find_colleagues_for_lead(blitz, lead, cu, n=3, seen=seen)
+                        picks = await enrich_and_verify(blitz, mv, picks, website=lead.get("website", ""))
                     for i, c in enumerate(picks[:4], start=1):
                         lead[f"colleague_{i}"] = c
                 await asyncio.gather(*(one(l) for l in passed))
