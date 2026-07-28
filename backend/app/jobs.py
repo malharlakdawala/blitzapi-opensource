@@ -38,6 +38,9 @@ JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 
 _REGISTRY: dict[str, dict] = {}
+
+# Auto-resume this many times before giving up on a run (crash-loop guard — see resume_pending).
+MAX_AUTO_RESUME = 3
 _CANCEL: set[str] = set()          # job ids requested to stop; the run loop checks this between chunks
 _HEAVY_LOCK = asyncio.Lock()
 
@@ -235,6 +238,13 @@ class JobManager:
         # Resuming every interrupted run would pile them all into the single-run lock and clog the
         # queue for a long time. The rest are cancelled but keep their checkpoint on disk — a user can
         # restart any of them on demand via the Resume button in the Pulls tab.
+        # Emergency kill-switch (env DISABLE_AUTO_RESUME): boot clean, resume nothing. Every pending
+        # run is left resumable-on-disk so it can be restarted by hand from Pulls once things are fixed.
+        from .config import get_settings
+        if get_settings().disable_auto_resume:
+            for rec in pending:
+                db.run_mark(rec["id"], "cancelled", "auto-resume disabled (DISABLE_AUTO_RESUME) — resume manually from Pulls")
+            return 0
         resumable = [r for r in pending
                      if r.get("status") != "cancelling" and self.can_resume(r["id"]) and r.get("config")]
         resumable.sort(key=lambda r: r.get("updated_at") or r.get("created_at") or 0, reverse=True)
@@ -242,6 +252,20 @@ class JobManager:
         for rec in pending:
             jid = rec["id"]
             if jid == keep:
+                # Crash-loop guard: if this run has already been auto-resumed MAX_AUTO_RESUME times
+                # without reaching a terminal state, it is almost certainly a poison run (e.g. it OOMs
+                # the container on resume). An OOM is a SIGKILL Python can't catch, so we bump + persist
+                # the counter to the on-disk checkpoint BEFORE relaunching — it survives the kill, so
+                # after MAX restarts we stop auto-resuming it and the boot loop breaks. The counter is
+                # reset to 0 whenever the run makes real forward progress (a chunk checkpoints).
+                st = self._load_state(jid) or {}
+                attempts = st.get("resume_attempts", 0)
+                if attempts >= MAX_AUTO_RESUME:
+                    db.run_mark(jid, "error", f"auto-resume stopped after {attempts} restarts without "
+                                "completing (likely OOM/crash loop) — fix, then resume manually from Pulls")
+                    continue
+                st["resume_attempts"] = attempts + 1
+                self._save_state(jid, st)              # persisted BEFORE launch so it survives an OOM kill
                 self._relaunch(jid, rec)               # rebuild meta + run() resumes from checkpoint
                 resumed += 1
             elif rec.get("status") == "cancelling":
@@ -383,6 +407,7 @@ class JobManager:
                                         datetime.now(timezone.utc).strftime("%Y-%m-%d"))
                         # checkpoint AFTER the chunk is written -> a crash resumes without re-buying it
                         state["seen"] = list(seen)
+                        state["resume_attempts"] = 0   # forward progress — clear the crash-loop counter
                         self._save_state(job_id, state)
                         meta["counts"] = state["counts"]
                         meta["collected"] = state["collected"]

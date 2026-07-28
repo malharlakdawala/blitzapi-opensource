@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     app_api_key: str = ""
     allowed_origins: str = "http://localhost:5173"
     database_url: str = "sqlite:///./data/icp.sqlite3"
+    # Emergency kill-switch: set DISABLE_AUTO_RESUME=true to make the server boot WITHOUT relaunching
+    # any interrupted run. Use it to break a crash loop where a poison run OOMs on resume, restarts,
+    # and OOMs again forever. Boot clean, then resume/cancel the run manually from the Pulls tab.
+    disable_auto_resume: bool = False
 
     # Run tuning
     blitz_page_size: int = 50
