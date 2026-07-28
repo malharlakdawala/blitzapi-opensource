@@ -50,11 +50,25 @@ async def _startup() -> None:
         log.warning("startup init/resume failed — DB features degrade until it recovers: %s", e)
 
 
+def _rss_mb() -> int | None:
+    """Resident memory of this process in MB (Linux /proc). Diagnostic: watch it during a run to
+    catch a memory leak / spike before Render OOM-kills the container."""
+    try:
+        with open("/proc/self/status", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) // 1024
+    except Exception:  # noqa: BLE001 — non-Linux/dev; just omit
+        return None
+    return None
+
+
 @app.get("/health")
 async def health() -> dict:
     from .sheets import _google_creds_info
     return {
         "status": "ok",
+        "rss_mb": _rss_mb(),
         "version": __version__,
         "llm_provider": settings.llm_provider,
         "llm_model": settings.ollama_model if settings.llm_provider == "ollama" else settings.anthropic_model,
