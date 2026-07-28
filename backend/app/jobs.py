@@ -699,7 +699,10 @@ class JobManager:
                 from . import db
                 cached = None
                 try:
-                    cached = db.company_cache_get(cu)     # persistent cache (SQLite / Supabase), 90-day TTL
+                    # OFF the event loop: this is a synchronous DB call, and under the 12-way-concurrent
+                    # enrich fan-out a slow/flaky Supabase connection would otherwise block the loop, stall
+                    # /health, and get the whole instance health-check-killed by Render (not an OOM).
+                    cached = await asyncio.to_thread(db.company_cache_get, cu)  # persistent cache, 90-day TTL
                 except Exception:  # noqa: BLE001
                     cached = None
                 if cached is not None:
@@ -720,7 +723,7 @@ class JobManager:
                                 else (ce.get("keywords") or "")}
                         company_cache[cu] = data
                         try:
-                            db.company_cache_put(cu, data)
+                            await asyncio.to_thread(db.company_cache_put, cu, data)  # off-loop (see above)
                         except Exception:  # noqa: BLE001
                             pass
                     except Exception:  # noqa: BLE001
