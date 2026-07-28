@@ -45,7 +45,7 @@ const empty = {
   naics: [], naics_exclude: [], sic: [], sic_exclude: [],
   funding_types: [], funding_types_exclude: [], funding_min: "", funding_max: "", funding_year_min: "", funding_year_max: "",
   lead_investors: [], lead_investors_exclude: [],
-  domains: "", company_urls: "", only_current_role: true,
+  domains: [], company_urls: [], only_current_role: true,
 };
 
 export default function App() {
@@ -101,6 +101,7 @@ export default function App() {
   const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm
   const [rejectedSug, setRejectedSug] = useState([]);   // suggestion domains the user unchecked
   const [unresolved, setUnresolved] = useState([]);
+  const [dismissCoMode, setDismissCoMode] = useState(false);   // hide the "Company mode" callout (Brent: let me click it off)
   const [blk, setBlk] = useState({ configured: false, tabs: [] });
   const [selBlk, setSelBlk] = useState([]);
   const [blkLoaded, setBlkLoaded] = useState(null);   // # domains loaded for the selected tabs (verify it works)
@@ -115,7 +116,6 @@ export default function App() {
   const [forcefit, setForcefit] = useState([]);
   const [spMap, setSpMap] = useState("");
   const [spFallback, setSpFallback] = useState("");
-  const [revealEmails, setRevealEmails] = useState(true);
   const [enrichCompany, setEnrichCompany] = useState(true);
   const [enrichPhones, setEnrichPhones] = useState(false);
   const [skipUsed, setSkipUsed] = useState(false);
@@ -177,6 +177,15 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
+  // Pulls tab: refresh the run list the moment you open it, then keep it live-updating every few
+  // seconds — so the latest pull and its counts appear without a manual browser refresh.
+  useEffect(() => {
+    if (tab !== "pulls") return undefined;
+    loadRuns();
+    const t = setInterval(loadRuns, 4000);
+    return () => clearInterval(t);
+  }, [tab]);
+
   // Live industry validation — flag any include/exclude value that won't map to Blitz (never a silent
   // drop). Debounced; uses the backend's exact resolve() so aliases don't produce false warnings.
   useEffect(() => {
@@ -233,8 +242,8 @@ export default function App() {
         // Resolved companies live in React state and used to attach to EVERY run even after the box
         // was cleared — silently turning a title search into a whole-company staff pull. Gate on
         // active input so a leftover resolve can't hijack a titles+countries search.
-        linkedin_urls: (splitList(f.domains).length || splitList(f.company_urls).length)
-          ? [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...splitList(f.company_urls)]
+        linkedin_urls: (f.domains.length || f.company_urls.length)
+          ? [...resolvedUrls, ...acceptedSug.map((s) => s.company_linkedin_url), ...f.company_urls]
           : [],
         hq_countries: f.hq_countries, hq_states: f.hq_states, hq_cities: f.hq_cities,
         hq_sales_regions: f.hq_sales_regions, hq_continents: f.hq_continents,
@@ -253,7 +262,7 @@ export default function App() {
   const checkTam = () => run("tam", async () => setTam(await api.count(buildFilters())));
 
   const resolveDomains = () => run("domains", async () => {
-    const r = await api.resolveDomains(splitList(f.domains));
+    const r = await api.resolveDomains(f.domains);
     setResolvedUrls(r.company_linkedin_urls);
     setSuggestions(r.suggestions || []);
     setRejectedSug([]);                       // default: accept all suggestions
@@ -283,13 +292,16 @@ export default function App() {
     }, 3000);
   };
 
-  const startPull = () => run("pull", async () => {
+  // goalOverride lets "Extract full pool" run with the goal maxed (50000) so the pull never early-stops
+  // at a sendable target — it fetches until Blitz's matching pool is exhausted (stop_reason=pool_exhausted).
+  const startPull = (goalOverride) => run("pull", async () => {
+    const g = Math.min(50000, Math.max(1, Number(goalOverride ?? goal) || 0));
     // Social proof + force-fit are optional — when empty, the Social Proof column is just blank.
     const { job_id } = await api.startJob({
-      filters: buildFilters(), goal: Number(goal), campaign_name: campaign,
+      filters: buildFilters(), goal: g, campaign_name: campaign,
       max_per_company: Number(maxPerCompany) || 0,
       client, client_blocklists: selBlk, enrich_colleagues: true,
-      reveal_emails: revealEmails, enrich_company: enrichCompany,
+      reveal_emails: true, enrich_company: enrichCompany,   // always on — verified email is the core deliverable
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
       enrich_phones: enrichPhones, enforce_tenure: enforceTenure, tenure_max_days: Number(tenureDays) || 365,
       skip_used: skipUsed,
@@ -297,7 +309,8 @@ export default function App() {
     try { localStorage.setItem("activeJobId", job_id); } catch { /* private mode */ }
     setJob({ id: job_id, status: "queued" });
     watchJob(job_id);
-    toast(`Pull started — ${Number(goal).toLocaleString()} leads · runs on the server`, "success");
+    toast(goalOverride ? "Full-pool extraction started — runs until every match is pulled 🚀"
+                       : `Pull started — ${g.toLocaleString()} leads · runs on the server`, "success");
   });
 
   const stopPull = () => run("stop", async () => {
@@ -551,19 +564,26 @@ export default function App() {
           </Sec>
 
           <Sec title="Company website / URLs">
-            <label>Company website URLs {(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} companies</span>}</label>
-            <textarea rows={2} placeholder="acme.com, foo.io" value={f.domains} onChange={(e) => set("domains", e.target.value)} />
-            <button className="ghost sm" disabled={busy} onClick={resolveDomains}>Resolve domains → companies</button>
+            <label>Company website URLs {f.domains.length > 0 && <span className="pf">{f.domains.length} pasted</span>}{(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} resolved</span>}</label>
+            <MultiSelect options={[]} value={f.domains} onChange={(v) => { set("domains", v); setResolvedUrls([]); setSuggestions([]); setUnresolved([]); }} placeholder="Paste domains — acme.com, foo.io …" />
+            <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !f.domains.length} onClick={resolveDomains}>{busy === "domains" ? "Resolving…" : "Resolve domains → companies"}</button>
             {suggestions.length > 0 && (
               <div className="sugbox">
-                <div className="sughdr">Confirm likely matches <span className="hint">by company name (no exact domain on file)</span></div>
+                <div className="sughdr">Review {suggestions.length} suggested match{suggestions.length === 1 ? "" : "es"}
+                  <span className="hint">matched by name, no exact domain — open each LinkedIn to confirm it's the right company, then keep or uncheck</span>
+                </div>
                 {suggestions.map((s) => (
-                  <label key={s.domain} className="sugrow">
+                  <div key={s.domain} className="sugrow">
                     <input type="checkbox" checked={!rejectedSug.includes(s.domain)}
                       onChange={(e) => setRejectedSug(e.target.checked ? rejectedSug.filter((d) => d !== s.domain) : [...rejectedSug, s.domain])} />
-                    <span><b>{s.domain}</b> → {s.company_name}</span>
-                  </label>
+                    <span className="sugtxt"><b>{s.domain}</b> → {s.company_name}</span>
+                    {s.company_linkedin_url && <a className="sugverify" href={s.company_linkedin_url} target="_blank" rel="noreferrer">verify ↗</a>}
+                  </div>
                 ))}
+                <div className="rowactions" style={{ marginTop: 6 }}>
+                  <button className="ghost sm" onClick={() => setRejectedSug([])}>Keep all</button>
+                  <button className="ghost sm" onClick={() => setRejectedSug(suggestions.map((s) => s.domain))}>Uncheck all</button>
+                </div>
               </div>
             )}
             {unresolved.length > 0 && (
@@ -580,8 +600,8 @@ export default function App() {
                 </div>
               </div>
             )}
-            <label>Company LinkedIn URLs (direct)</label>
-            <textarea rows={2} placeholder="https://linkedin.com/company/acme" value={f.company_urls} onChange={(e) => set("company_urls", e.target.value)} />
+            <label>Company LinkedIn URLs (direct) {f.company_urls.length > 0 && <span className="pf">{f.company_urls.length} added</span>}</label>
+            <MultiSelect options={[]} value={f.company_urls} onChange={(v) => set("company_urls", v)} placeholder="Paste LinkedIn company URLs — one per line…" />
           </Sec>
 
           <Sec title="Company HQ location">
@@ -599,7 +619,7 @@ export default function App() {
 
           <div className="grouphdr">Campaign &amp; delivery</div>
           <Sec title="Enrichment &amp; tenure">
-            <label className="check"><input type="checkbox" checked={revealEmails} onChange={(e) => setRevealEmails(e.target.checked)} /> Enrich verified emails <span className="hint">the core deliverable — off = leads without emails</span></label>
+            <label className="check"><input type="checkbox" checked readOnly disabled /> Enrich verified emails <span className="hint">always on — the core deliverable (Blitz reveal + verify)</span></label>
             <label className="check"><input type="checkbox" checked={enrichCompany} onChange={(e) => setEnrichCompany(e.target.checked)} /> Add industry + exact company size <span className="hint">~1 credit per unique company, cached</span></label>
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
             <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used for this client</label>
@@ -652,13 +672,19 @@ export default function App() {
             <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
             {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
           </div>
+          {/* Always-visible TAM readout right under the button — so the count never hides below the run summary */}
+          {tam && <div className="tamline">TAM: <b>{tam.total_results.toLocaleString()}</b> <span className="hint">people match your filters</span></div>}
           {/* Row 2 — the costly pull action, right-aligned, on its own fixed row */}
           <div className="actionrow pullrow">
             <span className="step">Step 2 · pull</span>
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
             <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
             <button className="run" disabled={busy}
-              onClick={startPull}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+              onClick={() => startPull()}>{busy === "pull" ? "Starting…" : "🚀 Run pull"}</button>
+            <button className="run maxpool" disabled={busy}
+              title="Pull EVERY matching person — ignores the Leads target and runs until Blitz's pool is exhausted. Can take a long time and spend many credits."
+              onClick={() => { if (window.confirm(`Extract the FULL matching pool${tam ? ` (~${tam.total_results.toLocaleString()} people)` : ""}?\n\nThis ignores the Leads target and pulls every match — it can take a long time and spend many credits.`)) startPull(50000); }}>
+              {busy === "pull" ? "Starting…" : "⬇ Extract full pool"}</button>
             {job && ["queued", "running", "cancelling"].includes(job.status) && (
               <button className="stop" disabled={busy === "stop" || job.status === "cancelling"} onClick={stopPull}>
                 {job.status === "cancelling" ? "Stopping…" : "⏹ Stop"}
@@ -667,9 +693,10 @@ export default function App() {
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
-          {(splitList(f.domains).length || splitList(f.company_urls).length) > 0 && (
-            <div className="err" style={{ background: "#fff5e0", color: "#8a5a00" }}>
-              🏢 Company mode: this pull targets the {resolvedUrls.length + acceptedSug.length + splitList(f.company_urls).length} company/companies from the domain boxes and pulls their staff — your title filter is a light post-filter here. Clear the “Company website URLs” box to search by titles across all companies instead.
+          {(f.domains.length || f.company_urls.length) > 0 && !dismissCoMode && (
+            <div className="err" style={{ background: "#fff5e0", color: "#8a5a00", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+              <span>🏢 <b>Company mode</b> is on: this pull will fetch staff from the <b>{resolvedUrls.length + acceptedSug.length + f.company_urls.length}</b> resolved companies (your job-title filter still applies, just lightly). To search titles across <i>all</i> companies instead, clear the company boxes above.</span>
+              <button className="ghost sm" title="Dismiss" style={{ flexShrink: 0 }} onClick={() => setDismissCoMode(true)}>✕</button>
             </div>
           )}
           {err && <div className="err">{err}</div>}
@@ -745,6 +772,10 @@ export default function App() {
             </div>
           )}
 
+          {/* Full TAM card — commented out per request: the compact "TAM: N" line now sits right under
+              the Check TAM button, so this fuller readout is redundant. Industry "not recognized" warnings
+              still surface live in the sidebar Industry section AND the Filter-check card, so nothing is
+              lost. Restore this block if the detailed audience card is wanted again.
           {tam && (
             <div className="card">
               <div className="tam"><b>{tam.total_results.toLocaleString()}</b> people match your filters <span className="hint">(your total audience — “TAM”)</span></div>
@@ -757,6 +788,7 @@ export default function App() {
               )}
             </div>
           )}
+          */}
 
           <PeoplePreview ref={previewRef} buildFilters={buildFilters} client={client} />
 

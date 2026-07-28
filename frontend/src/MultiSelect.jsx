@@ -114,6 +114,10 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
 
   return (
     <div className="ms" ref={boxRef}>
+      {value.length > 0 && (
+        <button type="button" className="ms-clearall" title={`Clear all ${value.length}`}
+          onMouseDown={(e) => { e.preventDefault(); onChange([]); setRejected([]); setQ(""); }}>×</button>
+      )}
       <div className="ms-chips">
         {value.map((v) => (
           <span key={v} className="ms-chip" onClick={() => remove(v)}>

@@ -1,7 +1,9 @@
 :root {
   --bg: #f4f6f9;          /* app background */
   --panel: #ffffff;       /* sidebar + cards */
-  --panel2: #f6f8fb;      /* inputs / nested */
+  --panel2: #f6f8fb;      /* nested sections */
+  --field: #e6ebf2;       /* form inputs — deliberately darker than panel/section so boxes stand out */
+  --field-border: #c3cddb;/* stronger input outline for the light theme */
   --border: #e3e8ef;
   --border2: #d5dbe5;
   --text: #1a2436;
@@ -29,8 +31,8 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .brand { font-weight: 700; font-size: 17px; color: var(--text); letter-spacing: .2px; }
 .brand span { font-weight: 400; opacity: .55; font-size: 12px; margin-left: 8px; }
 .topfields { display: flex; gap: 8px; align-items: center; }
-.topfields input { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border);
-  background: var(--panel2); color: var(--text); font-size: 13px; }
+.topfields input { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--field-border);
+  background: var(--field); color: var(--text); font-size: 13px; }
 .topfields input::placeholder { color: #98a2b3; }
 .badge { background: rgba(59,130,246,.15); color: #2563eb; border: 1px solid rgba(59,130,246,.3);
   padding: 4px 11px; border-radius: 20px; font-size: 12px; }
@@ -84,8 +86,8 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .runningdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 7px;
   vertical-align: middle; background: var(--green); box-shadow: 0 0 0 0 rgba(34,197,94,.6);
   animation: pulse-dot 1.6s infinite; }
-.clientsel { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border);
-  background: var(--panel2); color: var(--text); font-size: 13px; }
+.clientsel { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--field-border);
+  background: var(--field); color: var(--text); font-size: 13px; }
 
 /* Modal (DNC manager) */
 .modal-back { position: fixed; inset: 0; background: rgba(16,24,40,.14); z-index: 100;
@@ -93,8 +95,8 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .modal { background: var(--panel); border: 1px solid var(--border2); border-radius: 12px;
   padding: 20px; width: 100%; max-width: 620px; box-shadow: 0 20px 60px rgba(16,24,40,.12); }
 .modal-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.modal textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--panel2); color: var(--text); font-size: 13px; font-family: inherit; }
+.modal textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
+  background: var(--field); color: var(--text); font-size: 13px; font-family: inherit; }
 .dnc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
 .dnc-row { font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--border); color: #475467; }
 
@@ -103,10 +105,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 /* ---- sidebar ---- */
 .filters { width: 344px; background: var(--panel); border-right: 1px solid var(--border);
   padding: 16px; overflow-y: auto; height: calc(100vh - 58px); }
-.filters label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+.filters label { display: block; font-size: 12.5px; color: #2b3648; font-weight: 600; margin: 10px 0 4px; }
 .filters input, .filters textarea, .filters select { width: 100%; padding: 8px 10px;
-  border: 1px solid var(--border); border-radius: 7px; font-size: 13px; font-family: inherit;
-  background: var(--panel2); color: var(--text); }
+  border: 1px solid var(--field-border); border-radius: 7px; font-size: 13px; font-family: inherit;
+  background: var(--field); color: var(--text); }
 .filters input::placeholder, .filters textarea::placeholder { color: #98a2b3; }
 .filters input:focus, .filters textarea:focus, .filters select:focus,
 .topfields input:focus, .ms-input:focus { outline: none; border-color: var(--accent);
@@ -124,11 +126,15 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .hint { font-size: 10px; color: var(--muted); font-weight: 400; margin-left: 6px; }
 .req { font-size: 10px; color: var(--red); font-weight: 700; margin-left: 4px; }
 .muted { font-size: 12px; color: var(--muted); margin: 5px 0; }
+.tamline { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 6px 2px 2px;
+  display: flex; align-items: baseline; gap: 6px; }
+.tamline b { font-size: 16px; color: var(--accent-d); font-weight: 800; }
+.tamline .hint { margin-left: 0; }
 .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text); }
 .check input { width: auto; accent-color: var(--accent); }
 .row { display: flex; gap: 6px; margin-top: 6px; }
-.num { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
-  font-size: 13px; background: var(--panel2); color: var(--text); }
+.num { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
+  font-size: 13px; background: var(--field); color: var(--text); }
 
 /* ---- collapsible sections ---- */
 /* overflow visible so a MultiSelect dropdown in the last field of a section isn't clipped */
@@ -170,11 +176,19 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 
 /* ---- multiselect ---- */
 .ms { position: relative; }
-.ms-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+/* Clear-all: a red × that fades in on hover so you can wipe the whole field at once. */
+.ms-clearall { position: absolute; top: -1px; right: -1px; z-index: 6; width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  border: 1px solid var(--field-border); border-radius: 50%; background: var(--panel);
+  color: var(--red); font-size: 14px; font-weight: 800; line-height: 1;
+  opacity: 0; transition: opacity .12s, background .12s, color .12s; }
+.ms:hover .ms-clearall { opacity: 1; }
+.ms-clearall:hover { background: var(--red); color: #fff; border-color: var(--red); }
+.ms-chips { display: flex; flex-wrap: wrap; gap: 5px; padding-right: 20px; }
 .ms-chip { background: var(--accent); color: #fff; border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
 .ms-chip b { opacity: .75; margin-left: 4px; }
-.ms-input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
-  font-size: 13px; margin-top: 5px; background: var(--panel2); color: var(--text); }
+.ms-input { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
+  font-size: 13px; margin-top: 5px; background: var(--field); color: var(--text); }
 .ms-input::placeholder { color: #98a2b3; }
 .ms-menu { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 3px;
   background: #f6f8fb; border: 1px solid var(--border2); border-radius: 8px; max-height: 240px;
@@ -193,6 +207,9 @@ button.sm, .ghost.sm { padding: 7px 12px; font-size: 12px; }
 .run { background: var(--green); color: #06240f; border: none; border-radius: 8px; padding: 10px 18px;
   font-size: 14px; font-weight: 700; }
 .run:hover { background: var(--green-d); color: #fff; }
+/* Extract-full-pool — distinct from the green Run pull so it reads as a bigger, deliberate action */
+.run.maxpool { background: #6d4bd8; color: #fff; box-shadow: 0 6px 18px rgba(109,75,216,.28); }
+.run.maxpool:hover { background: #5b3ec2; color: #fff; }
 .stop { background: #e5484d; color: #fff; border: none; border-radius: 8px; padding: 10px 18px;
   font-size: 14px; font-weight: 600; }
 button:disabled { opacity: .55; cursor: default; }
@@ -250,6 +267,9 @@ th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spa
 .sugrow { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #475467; margin: 3px 0; }
 .sugrow input { width: auto; accent-color: var(--accent); }
 .sugrow b { color: var(--text); }
+.sugtxt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugverify { flex-shrink: 0; color: var(--accent-d); font-weight: 600; text-decoration: none; font-size: 11.5px; }
+.sugverify:hover { text-decoration: underline; }
 
 .pbar { height: 9px; background: #e9eef5; border-radius: 6px; overflow: hidden; margin: 10px 0; }
 .pfill { height: 100%; background: linear-gradient(90deg, var(--green-d), var(--green)); border-radius: 6px; transition: width .4s ease; }

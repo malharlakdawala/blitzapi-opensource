@@ -137,8 +137,13 @@ async def resolve_one(blitz, d: str) -> dict:
                 return {"domain": d, "company_linkedin_url": c["linkedin_url"],
                         "company_name": c.get("name"), "method": "name-search"}
             if suggestion is None and _norm_name(c.get("name")) == core:
+                hq = c.get("hq") or {}
                 suggestion = {"domain": d, "company_linkedin_url": c["linkedin_url"],
                               "company_name": c.get("name"), "website": c.get("website"),
+                              "industry": c.get("industry"),
+                              "size": c.get("size"),
+                              "employees": c.get("employees_on_linkedin") or c.get("employee_count"),
+                              "hq_city": hq.get("city"), "hq_country": hq.get("country_code") or hq.get("country"),
                               "method": "suggestion"}
     if suggestion:
         return suggestion

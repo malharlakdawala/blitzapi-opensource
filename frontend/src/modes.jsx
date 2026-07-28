@@ -452,7 +452,7 @@ export function StaffTab({ enums, countryOpts, client }) {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
-  const fetchPage = (p) => run(async () => {
+  const fetchPage = (p, append = false) => run(async () => {
     // DNC pre-check: if this company's domain is on the client's do-not-contact list, block the search.
     if (client && !company.startsWith("http") && company.trim()) {
       const dom = company.trim().toLowerCase();
@@ -470,7 +470,9 @@ export function StaffTab({ enums, countryOpts, client }) {
       job_levels: levels, job_functions: functions, countries,
       sales_regions: regions, min_connections: minConn ? +minConn : null, page: p,
     });
-    setRows(r.results || []); setMeta(r); setPage(p);
+    // Load more ACCUMULATES (like People/Companies) instead of replacing the page.
+    setRows((prev) => append ? [...prev, ...(r.results || [])] : (r.results || []));
+    setMeta(r); setPage(p);
   });
   // Seniority/Function are Blitz INPUT filters, not returned on employee-finder rows — so no columns for them.
   const cols = [
@@ -512,9 +514,9 @@ export function StaffTab({ enums, countryOpts, client }) {
           empty="Enter a company and Search."
           toolbar={<>
             <button className="run" disabled={busy || !company.trim()} onClick={() => fetchPage(1)}>Search</button>
-            {meta && <span className="hint">page {meta.page}{meta.total_pages ? ` / ${meta.total_pages}` : ""}</span>}
-            {meta && (meta.total_pages ? page < meta.total_pages : rows.length > 0) &&
-              <button className="ghost sm" disabled={busy} onClick={() => fetchPage(page + 1)}>Next →</button>}
+            {meta && <span className="hint">{rows.length} loaded{meta.total_pages ? ` · page ${meta.page} / ${meta.total_pages}` : ""}</span>}
+            {meta && (meta.total_pages ? page < meta.total_pages : (meta.results || []).length > 0) &&
+              <button className="ghost sm" disabled={busy} onClick={() => fetchPage(page + 1, true)}>Load more</button>}
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="staff" />

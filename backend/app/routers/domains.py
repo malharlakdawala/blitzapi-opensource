@@ -52,7 +52,10 @@ async def resolve(body: DomainsIn) -> dict:
                 via_name += 1
         elif method == "suggestion":
             suggestions.append({"domain": r["domain"], "company_linkedin_url": r["company_linkedin_url"],
-                                "company_name": r.get("company_name"), "website": r.get("website")})
+                                "company_name": r.get("company_name"), "website": r.get("website"),
+                                "industry": r.get("industry"), "size": r.get("size"),
+                                "employees": r.get("employees"),
+                                "hq_city": r.get("hq_city"), "hq_country": r.get("hq_country")})
         else:
             unresolved.append(r["domain"])
 
