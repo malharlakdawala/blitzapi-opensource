@@ -98,10 +98,12 @@ export default function App() {
   const [selectedPreset, setSelectedPreset] = useState("");
   const [presetHint, setPresetHint] = useState("");
   const [resolvedUrls, setResolvedUrls] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm
-  const [rejectedSug, setRejectedSug] = useState([]);   // suggestion domains the user unchecked
+  const [suggestions, setSuggestions] = useState([]);   // likely brand matches to confirm (name matches core, website differs)
+  const [confirmedSug, setConfirmedSug] = useState([]); // domains the user EXPLICITLY confirmed in the review modal (opt-in — nothing used until ticked)
+  const [sugModalOpen, setSugModalOpen] = useState(false);
+  const [modalPick, setModalPick] = useState([]);       // domains ticked inside the review modal (temp)
   const [unresolved, setUnresolved] = useState([]);
-  const [dismissCoMode, setDismissCoMode] = useState(false);   // hide the "Company mode" callout (Brent: let me click it off)
+  const [resolveInfo, setResolveInfo] = useState(null);   // structured resolve summary { matched, total, byDomain, byName }
   const [blk, setBlk] = useState({ configured: false, tabs: [] });
   const [selBlk, setSelBlk] = useState([]);
   const [blkLoaded, setBlkLoaded] = useState(null);   // # domains loaded for the selected tabs (verify it works)
@@ -265,14 +267,13 @@ export default function App() {
     const r = await api.resolveDomains(f.domains);
     setResolvedUrls(r.company_linkedin_urls);
     setSuggestions(r.suggestions || []);
-    setRejectedSug([]);                       // default: accept all suggestions
+    setConfirmedSug([]);                      // opt-in: nothing from the "to review" bucket is used until confirmed
     setUnresolved(r.unresolved || []);
     const m = r.by_method || {};
-    setErr(`Resolved ${r.matched}/${r.total} (${m.domain_to_linkedin || 0} direct + ${m.name_search || 0} by name)`
-      + `${(r.suggestions || []).length ? " · " + r.suggestions.length + " to confirm below" : ""}`
-      + `${(r.unresolved || []).length ? " · " + r.unresolved.length + " unresolved" : ""}`);
+    // Structured summary shown in a box under the field (like Brent's) — not a plain error line.
+    setResolveInfo({ matched: r.matched, total: r.total, byDomain: m.domain_to_linkedin || 0, byName: m.name_search || 0 });
   });
-  const acceptedSug = suggestions.filter((s) => !rejectedSug.includes(s.domain));
+  const acceptedSug = suggestions.filter((s) => confirmedSug.includes(s.domain));
 
   // Poll a job's status into the run window. Reused by startPull AND by the on-load re-attach
   // (below) so the window survives a browser refresh — the run lives on the server, not the tab.
@@ -439,7 +440,7 @@ export default function App() {
           </div>
 
           <div className="grouphdr grouphdr-row">Person filters
-            <button type="button" className="clear-link" onClick={() => { setF(empty); setTam(null); setEstimate(null); setResolvedUrls([]); setRejectedSug([]); setSelectedPreset(""); }}>Clear all</button>
+            <button type="button" className="clear-link" onClick={() => { setF(empty); setTam(null); setEstimate(null); setResolvedUrls([]); setSuggestions([]); setConfirmedSug([]); setUnresolved([]); setSelectedPreset(""); }}>Clear all</button>
           </div>
           <Sec title="Job titles" open={true}>
             <label>Include titles</label>
@@ -565,41 +566,51 @@ export default function App() {
 
           <Sec title="Company website / URLs">
             <label>Company website URLs {f.domains.length > 0 && <span className="pf">{f.domains.length} pasted</span>}{(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} resolved</span>}</label>
-            <MultiSelect options={[]} value={f.domains} onChange={(v) => { set("domains", v); setResolvedUrls([]); setSuggestions([]); setUnresolved([]); }} placeholder="Paste domains — acme.com, foo.io …" />
+            <MultiSelect options={[]} value={f.domains} onChange={(v) => { set("domains", v); setResolvedUrls([]); setSuggestions([]); setConfirmedSug([]); setUnresolved([]); setResolveInfo(null); }} placeholder="Paste domains — acme.com, foo.io …" />
             <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !f.domains.length} onClick={resolveDomains}>{busy === "domains" ? "Resolving…" : "Resolve domains → companies"}</button>
-            {suggestions.length > 0 && (
-              <div className="sugbox">
-                <div className="sughdr">Review {suggestions.length} suggested match{suggestions.length === 1 ? "" : "es"}
-                  <span className="hint">matched by name, no exact domain — open each LinkedIn to confirm it's the right company, then keep or uncheck</span>
+            {resolveInfo && (() => {
+              const noDirect = suggestions.length + unresolved.length;
+              return (
+              <div className="resbox">
+                <div className="resbox-hd">Matched <b>{resolveInfo.matched + acceptedSug.length}</b> of {resolveInfo.total} companies
+                  {(noDirect - acceptedSug.length) > 0 && <> — {noDirect - acceptedSug.length} found no direct page{(suggestions.length - acceptedSug.length) > 0 ? ` (${suggestions.length - acceptedSug.length} to confirm)` : ""}</>}
                 </div>
-                {suggestions.map((s) => (
-                  <div key={s.domain} className="sugrow">
-                    <input type="checkbox" checked={!rejectedSug.includes(s.domain)}
-                      onChange={(e) => setRejectedSug(e.target.checked ? rejectedSug.filter((d) => d !== s.domain) : [...rejectedSug, s.domain])} />
-                    <span className="sugtxt"><b>{s.domain}</b> → {s.company_name}</span>
-                    {s.company_linkedin_url && <a className="sugverify" href={s.company_linkedin_url} target="_blank" rel="noreferrer">verify ↗</a>}
+                <div className="resbox-sub">{resolveInfo.byDomain} by domain · {resolveInfo.byName} by website match{acceptedSug.length > 0 ? ` · ${acceptedSug.length} confirmed` : ""}</div>
+                {suggestions.length > 0 && (
+                  <button className="primary resbox-btn" onClick={() => { setModalPick(confirmedSug.slice()); setSugModalOpen(true); }}>
+                    Review {suggestions.length} suggested match{suggestions.length === 1 ? "" : "es"} →
+                  </button>
+                )}
+                {noDirect > 0 && (
+                  <div className="resbox-list">
+                    {suggestions.map((s) => {
+                      const done = confirmedSug.includes(s.domain);
+                      return (
+                        <div key={s.domain} className="resitem">
+                          <span className="reslabel">{s.domain}</span>
+                          <span className={done ? "restag added" : "restag review"}>{done ? "✓ added" : "✓ match found — review"}</span>
+                        </div>
+                      );
+                    })}
+                    {unresolved.map((d) => (
+                      <div key={d} className="resitem"><span className="reslabel">{d}</span></div>
+                    ))}
                   </div>
-                ))}
-                <div className="rowactions" style={{ marginTop: 6 }}>
-                  <button className="ghost sm" onClick={() => setRejectedSug([])}>Keep all</button>
-                  <button className="ghost sm" onClick={() => setRejectedSug(suggestions.map((s) => s.domain))}>Uncheck all</button>
-                </div>
+                )}
+                {unresolved.length > 0 && (
+                  <div className="rowactions" style={{ marginTop: 8 }}>
+                    <button className="ghost sm" onClick={() => { navigator.clipboard?.writeText(unresolved.join("\n")); toast(`Copied ${unresolved.length} domain${unresolved.length === 1 ? "" : "s"}`, "success"); }}>Copy {unresolved.length} with no match</button>
+                    <button className="ghost sm" onClick={() => {
+                      const csv = "﻿domain\n" + unresolved.map((d) => `"${String(d).replace(/"/g, '""')}"`).join("\n");
+                      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+                      const a = document.createElement("a"); a.href = url; a.download = "unresolved-domains.csv"; document.body.appendChild(a); a.click();
+                      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500); toast("Downloaded unresolved-domains.csv", "success");
+                    }}>Download CSV</button>
+                  </div>
+                )}
               </div>
-            )}
-            {unresolved.length > 0 && (
-              <div className="muted" style={{ marginTop: 6 }}>
-                <div>Couldn’t resolve {unresolved.length}: {unresolved.join(", ")}</div>
-                <div className="rowactions" style={{ marginTop: 6 }}>
-                  <button className="ghost sm" onClick={() => { navigator.clipboard?.writeText(unresolved.join("\n")); toast(`Copied ${unresolved.length} domain${unresolved.length === 1 ? "" : "s"}`, "success"); }}>Copy {unresolved.length}</button>
-                  <button className="ghost sm" onClick={() => {
-                    const csv = "﻿domain\n" + unresolved.map((d) => `"${String(d).replace(/"/g, '""')}"`).join("\n");
-                    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-                    const a = document.createElement("a"); a.href = url; a.download = "unresolved-domains.csv"; document.body.appendChild(a); a.click();
-                    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500); toast("Downloaded unresolved-domains.csv", "success");
-                  }}>Download CSV</button>
-                </div>
-              </div>
-            )}
+              );
+            })()}
             <label>Company LinkedIn URLs (direct) {f.company_urls.length > 0 && <span className="pf">{f.company_urls.length} added</span>}</label>
             <MultiSelect options={[]} value={f.company_urls} onChange={(v) => set("company_urls", v)} placeholder="Paste LinkedIn company URLs — one per line…" />
           </Sec>
@@ -693,12 +704,6 @@ export default function App() {
           </div>
 
           {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
-          {(f.domains.length || f.company_urls.length) > 0 && !dismissCoMode && (
-            <div className="err" style={{ background: "#fff5e0", color: "#8a5a00", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-              <span>🏢 <b>Company mode</b> is on: this pull will fetch staff from the <b>{resolvedUrls.length + acceptedSug.length + f.company_urls.length}</b> resolved companies (your job-title filter still applies, just lightly). To search titles across <i>all</i> companies instead, clear the company boxes above.</span>
-              <button className="ghost sm" title="Dismiss" style={{ flexShrink: 0 }} onClick={() => setDismissCoMode(true)}>✕</button>
-            </div>
-          )}
           {err && <div className="err">{err}</div>}
 
           {job && (
@@ -872,6 +877,60 @@ export default function App() {
             {(dnc.emails.length + dnc.domains.length) > 0 && (
               <button className="ghost sm" style={{ marginTop: 10 }} onClick={clearDnc}>Clear entire list</button>
             )}
+          </div>
+        </div>
+      )}
+
+      {sugModalOpen && (
+        <div className="modal-back" onClick={() => setSugModalOpen(false)}>
+          <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-hd">
+              <b>Review suggested company matches</b>
+              <button className="ghost sm" onClick={() => setSugModalOpen(false)}>Close ✕</button>
+            </div>
+            <p className="muted">These domains had no direct LinkedIn company page. Each row is a company whose <b>name</b> matches your domain — but its <b>website on file differs</b>, so it needs your eyes. Open the LinkedIn to confirm it's the right company, tick it, then <b>Add selected</b>. Nothing is used until you do.</p>
+            <div className="sugtable-wrap">
+              <table className="sugtable">
+                <thead><tr>
+                  <th></th><th>Your domain</th><th>Matched company</th><th>Why it matched</th><th>Website on file</th>
+                  <th>Industry</th><th>Size</th><th>HQ</th><th>Check</th>
+                </tr></thead>
+                <tbody>
+                  {suggestions.map((s) => {
+                    const on = modalPick.includes(s.domain);
+                    const hq = [s.hq_city, s.hq_country].filter(Boolean).join(", ");
+                    const core = String(s.domain || "").split(".")[0].toLowerCase();
+                    const web = String(s.website || "").toLowerCase();
+                    const ev = web && core && web.includes(core)
+                      ? { txt: "✓ name + website match", cls: "okmsgtext" }
+                      : web ? { txt: "⚠ name matches, website differs — verify", cls: "warntext" }
+                            : { txt: "name matches your domain", cls: "" };
+                    return (
+                      <tr key={s.domain} className={on ? "picked" : ""}>
+                        <td><input type="checkbox" checked={on}
+                          onChange={(e) => setModalPick(e.target.checked ? [...modalPick, s.domain] : modalPick.filter((d) => d !== s.domain))} /></td>
+                        <td><b>{s.domain}</b></td>
+                        <td>{s.company_name || "—"}</td>
+                        <td><span className={ev.cls}>{ev.txt}</span></td>
+                        <td>{s.website ? <span className={web.includes(core) ? "okmsgtext" : "warntext"}>{s.website}</span> : "—"}</td>
+                        <td>{s.industry || "—"}</td>
+                        <td>{s.size || (s.employees ? `${Number(s.employees).toLocaleString()} on LI` : "—")}</td>
+                        <td>{hq || "—"}</td>
+                        <td>{s.company_linkedin_url ? <a href={s.company_linkedin_url} target="_blank" rel="noreferrer">LinkedIn ↗</a> : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="modal-ft">
+              <span className="hint">{modalPick.length} of {suggestions.length} selected</span>
+              <div className="row">
+                <button className="ghost sm" onClick={() => setModalPick(suggestions.map((s) => s.domain))}>Select all</button>
+                <button className="ghost sm" onClick={() => setModalPick([])}>Clear</button>
+                <button className="primary" onClick={() => { setConfirmedSug(modalPick.slice()); setSugModalOpen(false); toast(`${modalPick.length} match${modalPick.length === 1 ? "" : "es"} added to the pull`, "success"); }}>Add selected</button>
+              </div>
+            </div>
           </div>
         </div>
       )}

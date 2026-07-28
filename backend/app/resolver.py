@@ -17,6 +17,9 @@ import wordninja
 
 from .enrich import normalize_domain
 
+# Bump when the resolve logic improves, so stale cached results (incl. misses) are re-checked.
+DOMAIN_RESOLVER_VERSION = 1
+
 # multi-label public suffixes we strip whole (so "allianz.co.uk" -> "allianz", not "allianz.co")
 MULTI_SUFFIXES = (
     "co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "me.uk", "net.uk",
@@ -71,19 +74,19 @@ async def _probe_redirect(d: str) -> str | None:
     target = normalize_domain(d)
     if not target:
         return None
-    for scheme in ("https://", "http://"):
-        try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=6.0,
-                                         headers={"User-Agent": "Mozilla/5.0 (compatible; ICPBot/1.0)"}) as cli:
-                resp = await cli.get(scheme + target)
-                host = resp.url.host or ""
-                if host.startswith("www."):
-                    host = host[4:]
-                final = normalize_domain(host)
-                return final if (final and final != target) else None
-        except Exception:  # noqa: BLE001 — network hiccup / DNS / TLS -> just skip the probe
-            continue
-    return None
+    # https only + a short timeout: a dead/slow domain otherwise stalls the whole resolve (was 6s x
+    # (https+http) = up to 12s per bad domain). We only need the landing hostname, not the page.
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=4.0,
+                                     headers={"User-Agent": "Mozilla/5.0 (compatible; ICPBot/1.0)"}) as cli:
+            resp = await cli.get("https://" + target)
+            host = resp.url.host or ""
+            if host.startswith("www."):
+                host = host[4:]
+            final = normalize_domain(host)
+            return final if (final and final != target) else None
+    except Exception:  # noqa: BLE001 — network hiccup / DNS / TLS -> just skip the probe
+        return None
 
 
 async def resolve_one(blitz, d: str) -> dict:

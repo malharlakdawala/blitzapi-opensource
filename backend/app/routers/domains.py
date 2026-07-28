@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from ..blitz import BlitzClient
 from ..enrich import normalize_domain
-from ..resolver import resolve_one
+from ..resolver import DOMAIN_RESOLVER_VERSION, resolve_one
 
 router = APIRouter(prefix="/api/domains", tags=["domains"])
 
@@ -32,8 +32,28 @@ async def resolve(body: DomainsIn) -> dict:
                 tokens.append(d)
     tokens = list(dict.fromkeys(tokens))  # dedupe, keep order
 
-    async with BlitzClient() as blitz:
-        results = await asyncio.gather(*(resolve_one(blitz, d) for d in tokens))
+    # Cache: a re-run of the same domain list returns instantly instead of re-hitting Blitz (5 rps).
+    # Batch read/write via a thread so the event loop stays free (never per-domain sync DB on the loop).
+    from .. import db
+    try:
+        cached = await asyncio.to_thread(db.domain_cache_get_many, tokens, DOMAIN_RESOLVER_VERSION)
+    except Exception:  # noqa: BLE001 — cache is best-effort; degrade to a live resolve
+        cached = {}
+    to_fetch = [d for d in tokens if d not in cached]
+
+    fresh: list[dict] = []
+    if to_fetch:
+        async with BlitzClient() as blitz:
+            fresh = await asyncio.gather(*(resolve_one(blitz, d) for d in to_fetch))
+        try:
+            await asyncio.to_thread(db.domain_cache_put_many, [(r["domain"], r) for r in fresh], DOMAIN_RESOLVER_VERSION)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # Reassemble in the original paste order: cached hits + freshly resolved.
+    fresh_by_domain = {r["domain"]: r for r in fresh}
+    results = [cached.get(d) or fresh_by_domain.get(d) or {"domain": d, "company_linkedin_url": None, "company_name": None, "method": None}
+               for d in tokens]
 
     resolved_urls: list[str] = []    # confident, auto-usable
     matches: list[dict] = []

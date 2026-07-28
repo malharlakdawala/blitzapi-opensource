@@ -60,6 +60,17 @@ class CompanyCache(Base):
     fetched_at = Column(Float, default=time.time)
 
 
+class DomainCache(Base):
+    """domain -> resolve result (method/url/name + suggestion evidence). Lets a re-run of the same
+    domain list return instantly instead of re-hitting Blitz (which is capped at 5 rps). `version`
+    invalidates cached entries when the resolver logic improves."""
+    __tablename__ = "domain_cache"
+    domain = Column(String(300), primary_key=True)
+    data = Column(JSON, default=dict)
+    version = Column(Integer, default=0)
+    fetched_at = Column(Float, default=time.time)
+
+
 _engine = None
 _Session = None
 
@@ -299,3 +310,35 @@ def company_cache_put(url: str, data: dict) -> None:
             s.add(r)
         r.data = data
         r.fetched_at = time.time()
+
+
+# ---------------------------------------------------------------- domain resolve cache (batched)
+def domain_cache_get_many(domains: list[str], version: int, ttl_days: int = 60) -> dict:
+    """Return {domain: data} for cached domains matching the current resolver version and TTL.
+    ONE query for the whole batch — callers run it via asyncio.to_thread so the event loop stays free."""
+    if not domains:
+        return {}
+    out: dict[str, dict] = {}
+    now = time.time()
+    with session() as s:
+        rows = s.execute(select(DomainCache).where(DomainCache.domain.in_(list(domains)))).scalars().all()
+        for r in rows:
+            if r.version == version and (now - (r.fetched_at or 0)) < ttl_days * 86400:
+                out[r.domain] = dict(r.data or {})
+    return out
+
+
+def domain_cache_put_many(items: list[tuple[str, dict]], version: int) -> None:
+    """Upsert a batch of {domain: data}. One session for the whole batch (off the event loop)."""
+    if not items:
+        return
+    now = time.time()
+    with session() as s:
+        for domain, data in items:
+            r = s.get(DomainCache, domain)
+            if r is None:
+                r = DomainCache(domain=domain)
+                s.add(r)
+            r.data = data
+            r.version = version
+            r.fetched_at = now

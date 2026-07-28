@@ -95,6 +95,32 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .modal { background: var(--panel); border: 1px solid var(--border2); border-radius: 12px;
   padding: 20px; width: 100%; max-width: 620px; box-shadow: 0 20px 60px rgba(16,24,40,.12); }
 .modal-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.modal.modal-wide { max-width: 1040px; }
+/* structured resolve-result box (mirrors Brent's "Matched X of Y" summary) */
+.resbox { border: 1px solid var(--border2); background: #f6f8fb; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.resbox-hd { font-size: 13px; color: var(--text); }
+.resbox-hd b { font-size: 15px; color: var(--accent-d); }
+.resbox-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.resbox-btn { width: 100%; margin-top: 8px; }
+.resbox-list { max-height: 190px; overflow-y: auto; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.resitem { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; }
+.reslabel { color: #475467; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.restag { flex-shrink: 0; font-size: 11px; font-weight: 600; }
+.restag.review { color: #15803d; }
+.restag.added { color: #15803d; }
+.restag.none { color: #98a2b3; font-weight: 500; }
+.sugtable-wrap { max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
+.sugtable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sugtable th { position: sticky; top: 0; background: var(--panel2); text-align: left; padding: 8px 10px;
+  color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid var(--border); }
+.sugtable td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
+.sugtable tr.picked td { background: rgba(59,130,246,.08); }
+.sugtable input { width: auto; accent-color: var(--accent); }
+.sugtable a { color: var(--accent-d); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.sugtable a:hover { text-decoration: underline; }
+.okmsgtext { color: #15803d; }
+.warntext { color: #b45309; }
+.modal-ft { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .modal textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
   background: var(--field); color: var(--text); font-size: 13px; font-family: inherit; }
 .dnc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
