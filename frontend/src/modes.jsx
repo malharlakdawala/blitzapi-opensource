@@ -433,7 +433,8 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
 // ---------------------------------------------------------------- Company Staff
 export function StaffTab({ enums, countryOpts, client }) {
   const { busy, err, run } = useRun();
-  const [company, setCompany] = useState("");
+  const [company, setCompany] = useState([]);   // single-value CHIP (URL or domain), not free text
+  const cv = (company[0] || "").trim();           // the current company value
   const [resolveMsg, setResolveMsg] = useState(null);   // { ok, text } — verify the domain resolves before searching
   const [levels, setLevels] = useState([]);
   const [functions, setFunctions] = useState([]);
@@ -441,21 +442,29 @@ export function StaffTab({ enums, countryOpts, client }) {
   const [regions, setRegions] = useState([]);
   const [minConn, setMinConn] = useState("");
   const resolveDomain = () => run(async () => {
-    const q = company.trim();
+    const q = cv;
     if (!q) return;
     if (q.startsWith("http")) { setResolveMsg({ ok: true, text: "✓ Already a LinkedIn URL — ready to search." }); return; }
     const r = await api.resolveDomains([q]);
     const url = (r.company_linkedin_urls || [])[0];
-    if (url) { setCompany(url); setResolveMsg({ ok: true, text: `✓ ${q} → ${url}` }); }
-    else setResolveMsg({ ok: false, text: `✗ Couldn't resolve “${q}” to a company. Check the domain, or paste the LinkedIn URL directly.` });
+    if (url) { setCompany([url]); setResolveMsg({ ok: true, text: `✓ ${q} → ${url}` }); return; }
+    // No direct match — fall back to the best name-suggestion (with evidence to verify), like People.
+    const sug = (r.suggestions || [])[0];
+    if (sug && sug.company_linkedin_url) {
+      setCompany([sug.company_linkedin_url]);
+      setResolveMsg({ ok: true, review: true, url: sug.company_linkedin_url,
+        text: `⚠ No direct match — best guess by name: ${sug.company_name || "?"}${sug.website ? ` · website on file: ${sug.website}` : ""}. Verify it's the right company, then Search.` });
+      return;
+    }
+    setResolveMsg({ ok: false, text: `✗ Couldn't resolve “${q}” to a company. Check the domain, or paste the LinkedIn URL directly.` });
   });
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
   const fetchPage = (p, append = false) => run(async () => {
     // DNC pre-check: if this company's domain is on the client's do-not-contact list, block the search.
-    if (client && !company.startsWith("http") && company.trim()) {
-      const dom = company.trim().toLowerCase();
+    if (client && !cv.startsWith("http") && cv) {
+      const dom = cv.toLowerCase();
       try {
         const d = await api.getDnc(client);
         if ((d.domains || []).map((x) => String(x).toLowerCase()).includes(dom)) {
@@ -465,8 +474,8 @@ export function StaffTab({ enums, countryOpts, client }) {
       } catch { /* DNC unavailable — proceed */ }
     }
     const r = await api.employeeFinder({
-      company_linkedin_url: company.startsWith("http") ? company.trim() : "",
-      domain: company.startsWith("http") ? "" : company.trim(),
+      company_linkedin_url: cv.startsWith("http") ? cv : "",
+      domain: cv.startsWith("http") ? "" : cv,
       job_levels: levels, job_functions: functions, countries,
       sales_regions: regions, min_connections: minConn ? +minConn : null, page: p,
     });
@@ -484,13 +493,14 @@ export function StaffTab({ enums, countryOpts, client }) {
     <div className="mode">
       <aside className="filters">
         <div className="grouphdr grouphdr-row">Company Staff (employee finder)
-          <button type="button" className="clear-link" onClick={() => { setCompany(""); setResolveMsg(null); setLevels([]); setFunctions([]); setCountries([]); setRegions([]); setMinConn(""); setRows([]); setMeta(null); }}>Clear all</button>
+          <button type="button" className="clear-link" onClick={() => { setCompany([]); setResolveMsg(null); setLevels([]); setFunctions([]); setCountries([]); setRegions([]); setMinConn(""); setRows([]); setMeta(null); }}>Clear all</button>
         </div>
         <Sec title="Company" open={true}>
           <label>Company LinkedIn URL or domain</label>
-          <input value={company} onChange={(e) => { setCompany(e.target.value); setResolveMsg(null); }} placeholder="linkedin.com/company/acme  OR  acme.com" />
-          <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !company.trim()} onClick={resolveDomain}>Resolve domain → company</button>
-          {resolveMsg && <div className={resolveMsg.ok ? "okmsg" : "warn"} style={{ marginTop: 6, wordBreak: "break-all" }}>{resolveMsg.text}</div>}
+          <MultiSelect options={[]} value={company} onChange={(v) => { setCompany(v.slice(-1)); setResolveMsg(null); }} placeholder="linkedin.com/company/acme  OR  acme.com" />
+          <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !cv} onClick={resolveDomain}>Resolve domain → company</button>
+          {resolveMsg && <div className={resolveMsg.review ? "warn" : resolveMsg.ok ? "okmsg" : "warn"} style={{ marginTop: 6, wordBreak: "break-all" }}>{resolveMsg.text}
+            {resolveMsg.review && resolveMsg.url && <> <a href={resolveMsg.url} target="_blank" rel="noreferrer">verify ↗</a></>}</div>}
         </Sec>
         <Sec title="Who to find" open={true}>
           <label>Seniority</label>
@@ -513,7 +523,7 @@ export function StaffTab({ enums, countryOpts, client }) {
         <ResultsTable title="Staff" columns={cols} rows={rows} busy={busy}
           empty="Enter a company and Search."
           toolbar={<>
-            <button className="run" disabled={busy || !company.trim()} onClick={() => fetchPage(1)}>Search</button>
+            <button className="run" disabled={busy || !cv} onClick={() => fetchPage(1)}>Search</button>
             {meta && <span className="hint">{rows.length} loaded{meta.total_pages ? ` · page ${meta.page} / ${meta.total_pages}` : ""}</span>}
             {meta && (meta.total_pages ? page < meta.total_pages : (meta.results || []).length > 0) &&
               <button className="ghost sm" disabled={busy} onClick={() => fetchPage(page + 1, true)}>Load more</button>}

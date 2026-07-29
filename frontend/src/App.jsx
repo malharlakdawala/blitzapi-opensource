@@ -49,7 +49,12 @@ const empty = {
 };
 
 export default function App() {
-  const [f, setF] = useState(empty);
+  // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (Brent: he had
+  // to refresh to clear the domain boxes and lost everything). Merged over `empty` so new fields default.
+  const [f, setF] = useState(() => {
+    try { const s = localStorage.getItem("icp_filters"); if (s) return { ...empty, ...JSON.parse(s) }; } catch { /* private mode / bad json */ }
+    return empty;
+  });
   const [enums, setEnums] = useState(null);
   const [goal, setGoal] = useState(100);
   const [maxPerCompany, setMaxPerCompany] = useState(0);   // 0 = unlimited (no per-company cap)
@@ -179,6 +184,11 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
+  // Persist the filter set on every change, so a refresh restores it (see the lazy init above).
+  useEffect(() => {
+    try { localStorage.setItem("icp_filters", JSON.stringify(f)); } catch { /* private mode / quota */ }
+  }, [f]);
+
   // Pulls tab: refresh the run list the moment you open it, then keep it live-updating every few
   // seconds — so the latest pull and its counts appear without a manual browser refresh.
   useEffect(() => {
@@ -261,7 +271,14 @@ export default function App() {
     finally { setBusy(""); }
   }
 
-  const checkTam = () => run("tam", async () => setTam(await api.count(buildFilters())));
+  const checkTam = () => run("tam", async () => {
+    // Company/website mode: pasted domains only apply AFTER they're resolved. Without resolving, the
+    // count silently ignores them and shows the title-only number (Brent's confusing "84,000"). Warn.
+    if (f.domains.length > 0 && (resolvedUrls.length + acceptedSug.length) === 0) {
+      toast("Resolve your website domains first (Resolve domains → companies) — until then the count ignores them.", "info");
+    }
+    setTam(await api.count(buildFilters()));
+  });
 
   const resolveDomains = () => run("domains", async () => {
     const r = await api.resolveDomains(f.domains);
