@@ -104,7 +104,11 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   };
   const onPaste = (e) => {
     const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
-    if (/[\n\r,;\t]/.test(text)) { e.preventDefault(); addMany(text); }   // pasted a list -> split into chips
+    if (!text.trim()) return;
+    // ALWAYS commit a paste to chip(s) — a single value or a comma/newline/tab list — so pasting
+    // never just drops raw text into the box (Brent: pasting company names "didn't work").
+    e.preventDefault();
+    addMany(text);
   };
   // Auto-commit whatever's typed but not yet added when you leave the field (resolved like the rest).
   const commitPending = () => {
