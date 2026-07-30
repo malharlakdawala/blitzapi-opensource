@@ -399,7 +399,7 @@ class JobManager:
                 # make_output opens the sheet (+ wipes tabs on a fresh run) via blocking gspread -> thread.
                 self._crumb(job_id, f"make_output_start resuming={resuming} seen={len(seen)}")
                 out = await asyncio.to_thread(
-                    make_output, job_id, cfg.sheet_id, cfg.campaign_name or f"ICP {job_id}", resuming)
+                    make_output, job_id, cfg.sheet_id, cfg.campaign_name or "", resuming)
                 meta["location"] = out.location
                 self._save(job_id)
                 self._crumb(job_id, "make_output_done")
