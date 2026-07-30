@@ -92,7 +92,8 @@ export default function App() {
     setEditClient(null); toast(`Renamed to "${nn}"`, "success");
   });
   const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
-  const [blkConn, setBlkConn] = useState({ sheet: "", tab: "" });
+  const [blkConn, setBlkConn] = useState({ sheet: "", tab: "" });   // pending picker selection
+  const [blkSaved, setBlkSaved] = useState("");                     // tab actually connected (server-side); "" = none
   const [blkPreview, setBlkPreview] = useState(null);   // { ok, count, emails, sample, error }
   const [blkTabs, setBlkTabs] = useState(null);         // null=not loaded yet, []=loaded/empty
   const [blkTabsErr, setBlkTabsErr] = useState("");
@@ -112,7 +113,7 @@ export default function App() {
     setDnc(await api.getDnc(client));
     let conn = { sheet: "", tab: "" };
     try { conn = await api.getClientBlocklist(client); } catch { /* none */ }
-    setBlkConn(conn); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr(""); setDncOpen(true);
+    setBlkConn(conn); setBlkSaved(conn.tab || ""); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr(""); setDncOpen(true);
     if (conn.tab) {
       // already connected — fill the count/preview in the background (validate, don't re-store)
       api.setClientBlocklist(client, conn.sheet, conn.tab).then((r) => setBlkPreview(r)).catch(() => {});
@@ -125,12 +126,12 @@ export default function App() {
     if (!blkConn.tab.trim()) return;
     const r = await api.setClientBlocklist(client, blkConn.sheet, blkConn.tab);
     setBlkPreview(r);
-    if (r.ok) toast(`Connected — ${r.count.toLocaleString()} domains${r.emails ? ` + ${r.emails} emails` : ""} from "${blkConn.tab}"`, "success");
+    if (r.ok) { setBlkSaved(blkConn.tab); toast(`Connected — ${r.count.toLocaleString()} domains${r.emails ? ` + ${r.emails} emails` : ""} from "${blkConn.tab}"`, "success"); }
     else toast(r.error || "Couldn't connect to that tab", "error");
   });
   const disconnectBlk = () => run("blk", async () => {
     await api.setClientBlocklist(client, "", "");
-    setBlkConn({ sheet: "", tab: "" }); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr("");
+    setBlkConn({ sheet: "", tab: "" }); setBlkSaved(""); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr("");
     loadBlkTabs("");
     toast("Block-list sheet disconnected", "info");
   });
@@ -934,12 +935,12 @@ export default function App() {
             <p className="muted">Hard exclusion for this client. Blocked domains are dropped before spending credits; blocked emails are removed after enrichment. Never exported.</p>
 
             {/* Block-list sheet connection — status card at the top */}
-            {(blkConn.tab) ? (
+            {(blkSaved) ? (
               <div className="conn-card connected">
                 <div className="conn-head">
                   <span className="conn-tick">✓</span>
                   <div style={{ flex: 1 }}>
-                    <div className="conn-title">Connected to block-list tab “{blkConn.tab}”</div>
+                    <div className="conn-title">Connected to block-list tab “{blkSaved}”</div>
                     <div className="conn-sub">{blkPreview?.ok ? <><b>{blkPreview.count.toLocaleString()}</b> domains{blkPreview.emails ? <> + <b>{blkPreview.emails}</b> emails</> : ""} — applied automatically on every run</> : "Loading domains…"}</div>
                   </div>
                   <button className="ghost sm" onClick={disconnectBlk} disabled={busy === "blk"}>Disconnect</button>
