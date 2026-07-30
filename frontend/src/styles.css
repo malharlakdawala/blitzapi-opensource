@@ -125,10 +125,30 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   background: var(--field); color: var(--text); font-size: 13px; font-family: inherit; }
 .dnc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
 .dnc-row { font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--border); color: #475467; }
-.clientmanage { background: var(--panel2); color: var(--accent-d); border: 1px solid var(--field-border);
-  border-radius: 7px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.clientmanage:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
-.client-list { margin-top: 6px; max-height: 320px; overflow-y: auto; }
+.client-list { margin-top: 6px; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.client-row { transition: background .12s; padding-left: 10px; padding-right: 10px; }
+.client-row:hover { background: #eef2f7; }
+.client-row:last-child { border-bottom: none; }
+.dnc-row { transition: background .1s; padding-left: 6px; border-radius: 4px; }
+.dnc-row:hover { background: #eef2f7; }
+.modal .primary, .modal .ghost, .modal .clientmanage { transition: transform .1s ease, background .15s, box-shadow .15s; }
+.modal .primary:active, .modal .ghost:active { transform: translateY(1px); }
+.modal-back { animation: fadein .15s ease; }
+.modal { animation: modalpop .16s cubic-bezier(.2,.8,.3,1); }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalpop { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+/* Block-list connection card in the DNC modal — a slightly darker shade to set it apart */
+.conn-card { background: #eaeef4; border: 1px solid var(--border2); border-radius: 9px; padding: 12px 14px; margin: 12px 0 4px; }
+.conn-card.connected { background: rgba(34,197,94,.09); border-color: rgba(34,197,94,.35); }
+.conn-head { display: flex; align-items: flex-start; gap: 10px; }
+.conn-tick { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--green-d); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
+.conn-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.conn-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.conn-sample { font-size: 11.5px; color: #475467; margin-top: 8px; word-break: break-all; }
+.conn-input { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
+  background: #fff; color: var(--text); font-size: 13px; margin-top: 6px; }
+@media (prefers-color-scheme: dark) { .conn-card { background: var(--panel2); } .conn-input { background: var(--field); } }
 .client-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); }
 

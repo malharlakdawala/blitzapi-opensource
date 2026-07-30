@@ -1,12 +1,13 @@
 """Client blocklist — read from the shared Sales Boutique blocklist Google Sheet.
 
-EXACT logic (Tim 2026-06-25, ported from n8n Sub-B "Apply Blocklist" v19):
-  - Sheet `1BGSGkJiJzFsx9yOsn_rxKBjO73mkI2LRvcWZQjckdoU`, ONE TAB PER CLIENT.
-  - Columns: A=raw value (usually a bounced email), B=source, C=Clean Domain (AUTHORITATIVE),
-    D=http, E=https, F=http://www., G=Block Level ('domain' | 'email'; blank = domain).
-  - At lead-list build: block a lead when its (company/email) domain **EXACTLY equals** a blocked
-    Clean Domain (col C; fall back to the domain of col A). NO parent/subdomain chasing.
-  - **IGNORE `level=email` rows** here — those are enforced downstream at Smartlead/GetSales.
+Verified against the live sheet "Global Blocklist Per Client" (2026-07), ONE TAB PER CLIENT:
+  - A=Domain (raw, often a bounced email)   B=Source
+  - C=Clean Domain   D=incl. http   E=incl. https   F=incl. https://www.   G=incl. http://www.
+  - H=Block Level  ('domain' -> block the domain | 'email' -> block just that address)
+  - Domain block: a lead is dropped when its (company/email) domain EXACTLY equals a blocked domain
+    normalized from ANY of cols A/C-G (Brent: match across C-G, any format). No subdomain chasing.
+  - Email rows (col H='email') contribute their address (col A) to a per-run email set, enforced
+    AFTER enrichment (we only learn a lead's email then). Reuses the DNC email path.
   - Fail-OPEN: if the sheet/credentials are unavailable, block nothing (never kill a run).
 
 Requires the Google service account (share the blocklist sheet with its client_email).
@@ -67,42 +68,68 @@ def preview_tab(tab: str, sheet_id: str | None = None) -> dict:
         sh.worksheet(tab)
     except Exception:  # noqa: BLE001
         avail = [ws.title for ws in sh.worksheets()] if sh else []
-        return {"ok": False, "count": 0, "sample": [],
+        return {"ok": False, "count": 0, "emails": 0, "sample": [],
                 "error": f'Tab "{tab}" not found. Tabs in this sheet: {", ".join(avail[:20]) or "(none)"}'}
-    doms = sorted(load_blocked_domains([tab], sheet_id))
-    return {"ok": True, "count": len(doms), "sample": doms[:5], "error": ""}
+    bl = load_blocklist([tab], sheet_id)
+    doms = sorted(bl["domains"])
+    return {"ok": True, "count": len(doms), "emails": len(bl["emails"]), "sample": doms[:5], "error": ""}
 
 
-def _row_domain(row: list[str]) -> str:
-    """Authoritative blocked domain from a row: col C (index 2), else the domain of col A."""
-    col_c = row[2].strip() if len(row) > 2 else ""
-    if col_c:
-        return normalize_domain(col_c)
-    col_a = row[0].strip() if row else ""
-    if "@" in col_a:
-        col_a = col_a.split("@", 1)[1]
-    return normalize_domain(col_a)
+# Real sheet layout (verified against "Global Blocklist Per Client", 2026-07):
+#   A(0) Domain (raw, often a bounced email)   B(1) Source
+#   C(2) Clean Domain   D(3) incl. http   E(4) incl. https   F(5) incl. https://www.   G(6) incl. http://www.
+#   H(7) Block Level  ('domain' -> block the whole domain | 'email' -> block just that address)
+_DOMAIN_COLS = (2, 3, 4, 5, 6)   # C–G: clean domain + 4 URL-shell variants (Brent: match across C–G)
+_LEVEL_COL = 7                    # H
+_A = 0
 
 
-def load_blocked_domains(tabs: list[str], sheet_id: str | None = None) -> set[str]:
-    """Exact blocked domains across the selected client tabs (email-level rows ignored)."""
-    sh = _open_sheet(sheet_id)
+def _row_domains(row: list[str]) -> set[str]:
+    """Every domain a row yields — normalized from col A's email-domain and cols C–G, so it matches no
+    matter which format a source used."""
     out: set[str] = set()
+    a = row[_A].strip() if len(row) > _A else ""
+    if a:
+        out.add(normalize_domain(a.split("@", 1)[1] if "@" in a else a))
+    for idx in _DOMAIN_COLS:
+        if len(row) > idx and row[idx].strip():
+            out.add(normalize_domain(row[idx]))
+    return {d for d in out if d and "." in d}
+
+
+def load_blocklist(tabs: list[str], sheet_id: str | None = None) -> dict:
+    """One pass over the selected tabs -> {'domains': set, 'emails': set}. Rows with Block Level (col H)
+    == 'email' contribute the specific address (col A) to `emails` (enforced post-enrichment); all other
+    rows contribute their domain(s) from cols C–G. Reads each tab once."""
+    sh = _open_sheet(sheet_id)
+    domains: set[str] = set()
+    emails: set[str] = set()
     if sh is None or not tabs:
-        return out
+        return {"domains": domains, "emails": emails}
     for tab in tabs:
         try:
             rows = sh.worksheet(tab).get_all_values()
         except Exception:  # noqa: BLE001
             continue
         for row in rows[1:]:                          # skip header
-            level = row[6].strip().lower() if len(row) > 6 else ""
-            if level == "email":                      # ignore email-level rows at prospecting
-                continue
-            dom = _row_domain(row)
-            if dom and "." in dom:
-                out.add(dom)
-    return out
+            level = row[_LEVEL_COL].strip().lower() if len(row) > _LEVEL_COL else ""
+            if level == "email":
+                a = row[_A].strip().lower() if len(row) > _A else ""
+                if "@" in a:
+                    emails.add(a)
+            else:                                     # 'domain' or blank -> domain-level
+                domains |= _row_domains(row)
+    return {"domains": domains, "emails": emails}
+
+
+def load_blocked_domains(tabs: list[str], sheet_id: str | None = None) -> set[str]:
+    """Exact blocked domains across the selected client tabs (email-level rows excluded)."""
+    return load_blocklist(tabs, sheet_id)["domains"]
+
+
+def load_blocked_emails(tabs: list[str], sheet_id: str | None = None) -> set[str]:
+    """Email-level (col H = 'email') addresses across the selected tabs — blocked post-enrichment."""
+    return load_blocklist(tabs, sheet_id)["emails"]
 
 
 class BlocklistFilter:

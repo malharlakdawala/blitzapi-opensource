@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 log = logging.getLogger("icp")
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
-from .blocklist import BlocklistFilter, extract_sheet_id, load_blocked_domains
+from .blocklist import BlocklistFilter, extract_sheet_id, load_blocklist
 from . import clients as clients_mod
 from .clients import DncFilter, load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
@@ -355,14 +355,17 @@ class JobManager:
                 blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
                 # Auto-include the client's CONNECTED block-list tab (Brent: connect a client to a
                 # sheet tab once, and every run for that client applies it — no manual tab-picking).
+                # Domain-level rows -> the domain blocklist; email-level rows -> the DNC email set.
+                conn_bl = {"domains": set(), "emails": set()}
                 if cfg.client:
                     conn = clients_mod.get_blocklist_conn(cfg.client)
                     if conn.get("tab"):
-                        extra = await asyncio.to_thread(
-                            load_blocked_domains, [conn["tab"]], extract_sheet_id(conn.get("sheet")))
-                        blk.domains |= extra
+                        conn_bl = await asyncio.to_thread(
+                            load_blocklist, [conn["tab"]], extract_sheet_id(conn.get("sheet")))
+                        blk.domains |= conn_bl["domains"]
                 self._crumb(job_id, f"blocklist_done size={blk.size}")
                 dnc = DncFilter(cfg.client, cfg.client_blocklists)   # per-client file DNC (emails + domains)
+                dnc.emails |= conn_bl["emails"]                      # + email-level rows from the connected tab
                 used = load_used(cfg.client) if cfg.client else {}
                 self._crumb(job_id, f"dnc+used_done used={len(used)}")
                 meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,

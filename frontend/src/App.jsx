@@ -97,14 +97,22 @@ export default function App() {
   const openDnc = () => run("dnc", async () => {
     if (!client) { setClientHint("Pick a client first — the DNC list is per client."); return; }
     setDnc(await api.getDnc(client));
-    try { setBlkConn(await api.getClientBlocklist(client)); } catch { setBlkConn({ sheet: "", tab: "" }); }
-    setBlkPreview(null); setDncOpen(true);
+    let conn = { sheet: "", tab: "" };
+    try { conn = await api.getClientBlocklist(client); } catch { /* none */ }
+    setBlkConn(conn); setBlkPreview(null); setDncOpen(true);
+    // if already connected, load the count/preview in the background so the top card fills in
+    if (conn.tab) api.setClientBlocklist(client, conn.sheet, conn.tab).then((r) => setBlkPreview(r)).catch(() => {});
   });
   const connectBlk = () => run("blk", async () => {
     const r = await api.setClientBlocklist(client, blkConn.sheet, blkConn.tab);
     setBlkPreview(r);
     if (r.ok) toast(`Connected — ${r.count} domains from "${blkConn.tab}"`, "success");
     else toast(r.error || "Couldn't connect to that tab", "error");
+  });
+  const disconnectBlk = () => run("blk", async () => {
+    await api.setClientBlocklist(client, "", "");
+    setBlkConn({ sheet: "", tab: "" }); setBlkPreview(null);
+    toast("Block-list sheet disconnected", "info");
   });
   const addDnc = () => run("dnc", async () => {
     if (!dncInput.trim()) return;
@@ -437,12 +445,13 @@ export default function App() {
         <div className="topfields">
           <span className="clientwrap">
             <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
-              onChange={(e) => { setClientHint(""); setClient(e.target.value); }}>
+              onChange={(e) => { const v = e.target.value; setClientHint(""); if (v === "__manage") { setNewClientName(""); setEditClient(null); setManageOpen(true); } else setClient(v); }}>
               <option value="">No client</option>
               {clients.map((c) => <option key={c} value={c}>{c}</option>)}
               {client && !clients.includes(client) && <option value={client}>{client}</option>}
+              <option disabled>──────────</option>
+              <option value="__manage">⚙ Manage clients…</option>
             </select>
-            <button className="clientmanage" onClick={() => { setNewClientName(""); setEditClient(null); setManageOpen(true); }} title="Add, rename or remove clients">👥 Manage clients</button>
             <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
             {clientHint && <div className="field-hint">{clientHint}</div>}
           </span>
@@ -902,44 +911,52 @@ export default function App() {
               <b>🚫 Do-not-contact — {client}</b>
               <button className="ghost sm" onClick={() => setDncOpen(false)}>Close ✕</button>
             </div>
-            <p className="muted">Hard exclusion for this client (existing customers, unsubscribes, competitors). Applied automatically during a pull — domains dropped before spending credits, emails removed after enrichment. Never exported.</p>
+            <p className="muted">Hard exclusion for this client. Blocked domains are dropped before spending credits; blocked emails are removed after enrichment. Never exported.</p>
 
-            <div className="grouphdr">🔗 Connect to a block-list sheet</div>
-            <div className="muted" style={{ marginBottom: 6 }}>Point this client at a tab in your block-list Google Sheet — its domains load automatically on every run for this client (no manual pasting).</div>
-            <label>Sheet link <span className="hint">optional — blank uses the shared block-list sheet</span></label>
-            <input value={blkConn.sheet} onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value })} placeholder="https://docs.google.com/spreadsheets/d/…" />
-            <label>Tab name</label>
-            <div className="row">
-              <input value={blkConn.tab} onChange={(e) => { setBlkConn({ ...blkConn, tab: e.target.value }); setBlkPreview(null); }} placeholder="e.g. Sales Boutique" style={{ flex: 1 }}
-                onKeyDown={(e) => { if (e.key === "Enter") connectBlk(); }} />
-              <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>{busy === "blk" ? "Connecting…" : "Connect"}</button>
-              {blkConn.tab && !blkPreview && <button className="ghost sm" onClick={() => { setBlkConn({ sheet: "", tab: "" }); api.setClientBlocklist(client, "", ""); setBlkPreview(null); }}>Disconnect</button>}
-            </div>
-            {blkPreview && (blkPreview.ok
-              ? <div className="okmsg" style={{ marginTop: 6 }}>✓ Connected — <b>{blkPreview.count}</b> domains loaded{blkPreview.sample?.length ? `. First few: ${blkPreview.sample.join(", ")}` : ""}</div>
-              : <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>)}
-            {!blkPreview && blkConn.tab && <div className="hint" style={{ marginTop: 4 }}>Connected to tab "{blkConn.tab}". Click Connect to re-check / preview.</div>}
+            {/* Block-list sheet connection — status card at the top */}
+            {(blkConn.tab) ? (
+              <div className="conn-card connected">
+                <div className="conn-head">
+                  <span className="conn-tick">✓</span>
+                  <div style={{ flex: 1 }}>
+                    <div className="conn-title">Connected to block-list tab “{blkConn.tab}”</div>
+                    <div className="conn-sub">{blkPreview?.ok ? <><b>{blkPreview.count.toLocaleString()}</b> domains{blkPreview.emails ? <> + <b>{blkPreview.emails}</b> emails</> : ""} — applied automatically on every run</> : "Loading domains…"}</div>
+                  </div>
+                  <button className="ghost sm" onClick={disconnectBlk} disabled={busy === "blk"}>Disconnect</button>
+                </div>
+                {blkPreview?.sample?.length > 0 && <div className="conn-sample">First few: {blkPreview.sample.join(" · ")}</div>}
+                {blkPreview && !blkPreview.ok && <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>}
+              </div>
+            ) : (
+              <div className="conn-card">
+                <div className="conn-title">🔗 Connect to a block-list sheet</div>
+                <div className="conn-sub">Point this client at a tab — its domains load automatically every run (checks columns C–G, any format).</div>
+                <input className="conn-input" value={blkConn.sheet} onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value })} placeholder="Sheet link — optional, blank = shared block-list sheet" />
+                <div className="row" style={{ marginTop: 6 }}>
+                  <input className="conn-input" value={blkConn.tab} onChange={(e) => setBlkConn({ ...blkConn, tab: e.target.value })} placeholder="Tab name, e.g. Sales Boutique" style={{ flex: 1 }}
+                    onKeyDown={(e) => { if (e.key === "Enter") connectBlk(); }} />
+                  <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>{busy === "blk" ? "Connecting…" : "Connect"}</button>
+                </div>
+                {blkPreview && !blkPreview.ok && <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>}
+              </div>
+            )}
 
-            <div className="grouphdr" style={{ marginTop: 16 }}>Or add manually</div>
-            <label>Add emails or domains <span className="hint">comma / newline separated</span></label>
-            <textarea rows={3} value={dncInput} onChange={(e) => setDncInput(e.target.value)} placeholder="jane@acme.com, acme.com, competitor.com" />
+            <div className="grouphdr" style={{ marginTop: 16 }}>Manually blocked <span className="hint">on top of the connected sheet</span></div>
+            <textarea rows={2} value={dncInput} onChange={(e) => setDncInput(e.target.value)} placeholder="jane@acme.com, acme.com, competitor.com — comma / newline separated" />
             <div className="row" style={{ marginTop: 8 }}>
-              <button className="primary" disabled={busy === "dnc" || !dncInput.trim()} onClick={addDnc}>Add to list</button>
-              <span className="hint">{dnc.emails.length} emails · {dnc.domains.length} domains blocked</span>
+              <button className="primary" disabled={busy === "dnc" || !dncInput.trim()} onClick={addDnc}>Add</button>
+              {(dnc.emails.length + dnc.domains.length) > 0 && <button className="ghost sm" onClick={clearDnc}>Clear manual list</button>}
             </div>
             <div className="dnc-cols">
               <div>
-                <div className="grouphdr">Blocked emails ({dnc.emails.length})</div>
-                {dnc.emails.length === 0 ? <div className="muted">none</div> : dnc.emails.map((e) => <div key={e} className="dnc-row">{e}</div>)}
+                <div className="grouphdr">Emails ({dnc.emails.length})</div>
+                {dnc.emails.length === 0 ? <div className="muted">none added</div> : dnc.emails.map((e) => <div key={e} className="dnc-row">{e}</div>)}
               </div>
               <div>
-                <div className="grouphdr">Blocked domains ({dnc.domains.length})</div>
-                {dnc.domains.length === 0 ? <div className="muted">none</div> : dnc.domains.map((d) => <div key={d} className="dnc-row">{d}</div>)}
+                <div className="grouphdr">Domains ({dnc.domains.length})</div>
+                {dnc.domains.length === 0 ? <div className="muted">none added</div> : dnc.domains.map((d) => <div key={d} className="dnc-row">{d}</div>)}
               </div>
             </div>
-            {(dnc.emails.length + dnc.domains.length) > 0 && (
-              <button className="ghost sm" style={{ marginTop: 10 }} onClick={clearDnc}>Clear entire list</button>
-            )}
           </div>
         </div>
       )}
