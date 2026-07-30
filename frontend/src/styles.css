@@ -137,20 +137,49 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .modal { animation: modalpop .16s cubic-bezier(.2,.8,.3,1); }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modalpop { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
-/* Block-list connection card in the DNC modal — a slightly darker shade to set it apart */
-.conn-card { background: #eaeef4; border: 1px solid var(--border2); border-radius: 9px; padding: 12px 14px; margin: 12px 0 4px; }
-.conn-card.connected { background: rgba(34,197,94,.09); border-color: rgba(34,197,94,.35); }
-.conn-head { display: flex; align-items: flex-start; gap: 10px; }
-.conn-tick { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--green-d); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
-.conn-title { font-size: 13px; font-weight: 600; color: var(--text); }
-.conn-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.conn-sample { font-size: 11.5px; color: #475467; margin-top: 8px; word-break: break-all; }
-.conn-input { width: 100%; padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 7px;
-  background: #fff; color: var(--text); font-size: 13px; margin-top: 6px; }
-@media (prefers-color-scheme: dark) { .conn-card { background: var(--panel2); } .conn-input { background: var(--field); } }
+/* Block-list connection card in the DNC modal — a distinct, slightly darker panel */
+.conn-card { background: linear-gradient(180deg, #eef2f8 0%, #e6ebf3 100%); border: 1px solid var(--border2);
+  border-radius: 11px; padding: 14px 16px; margin: 12px 0 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+.conn-card.connected { background: linear-gradient(180deg, rgba(34,197,94,.12) 0%, rgba(34,197,94,.06) 100%);
+  border-color: rgba(34,197,94,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 3px rgba(34,197,94,.06); }
+.conn-head { display: flex; align-items: flex-start; gap: 11px; }
+.conn-tick { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--green-d); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800;
+  box-shadow: 0 1px 4px rgba(34,197,94,.4); }
+.conn-title { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -.1px; }
+.conn-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.conn-sample { font-size: 11.5px; color: #475467; margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--border2);
+  word-break: break-all; }
+.conn-lbl { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
+  color: var(--muted); margin: 11px 0 4px; }
+.conn-field { display: flex; align-items: center; gap: 8px; }
+.conn-input { width: 100%; padding: 9px 11px; border: 1px solid var(--field-border); border-radius: 8px;
+  background: #fff; color: var(--text); font-size: 13px; transition: border-color .12s, box-shadow .12s; }
+.conn-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.16); }
+.conn-select-wrap { position: relative; }
+.conn-select-wrap::after { content: "▾"; position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: var(--muted); font-size: 11px; }
+.conn-select { width: 100%; padding: 9px 30px 9px 11px; border: 1px solid var(--field-border); border-radius: 8px;
+  background: #fff; color: var(--text); font-size: 13px; appearance: none; cursor: pointer;
+  transition: border-color .12s, box-shadow .12s; }
+.conn-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.16); }
+.conn-select:disabled { color: var(--muted); cursor: default; background: #f4f6fa; }
+.conn-hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+@media (prefers-color-scheme: dark) {
+  .conn-card { background: var(--panel2); }
+  .conn-input, .conn-select { background: var(--field); }
+  .conn-select:disabled { background: var(--panel); }
+}
 .client-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); }
+  padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); }
+.client-id { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.client-av { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; font-size: 12px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-d) 100%); box-shadow: 0 1px 3px rgba(37,99,235,.3); }
+.client-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-active { flex-shrink: 0; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+  color: var(--green-d); background: rgba(34,197,94,.13); border: 1px solid rgba(34,197,94,.3);
+  padding: 1px 7px; border-radius: 999px; }
 
 .body { display: flex; flex: 1; min-height: 0; }
 

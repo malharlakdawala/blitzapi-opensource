@@ -93,25 +93,45 @@ export default function App() {
   });
   const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
   const [blkConn, setBlkConn] = useState({ sheet: "", tab: "" });
-  const [blkPreview, setBlkPreview] = useState(null);   // { ok, count, sample, error }
+  const [blkPreview, setBlkPreview] = useState(null);   // { ok, count, emails, sample, error }
+  const [blkTabs, setBlkTabs] = useState(null);         // null=not loaded yet, []=loaded/empty
+  const [blkTabsErr, setBlkTabsErr] = useState("");
+  // Load the tab names for the sheet the user has entered (blank = the shared block-list sheet) so
+  // the picker is a real dropdown, not a guess-the-name text box.
+  const loadBlkTabs = (sheet) => run("blktabs", async () => {
+    setBlkTabsErr(""); setBlkTabs(null);
+    try {
+      const r = await api.blocklists(sheet || "");
+      if (!r.configured) { setBlkTabsErr("Google service account not configured."); setBlkTabs([]); return; }
+      setBlkTabs(r.tabs || []);
+      if (!(r.tabs || []).length) setBlkTabsErr("No tabs found in that sheet (check the link / sharing).");
+    } catch (e) { setBlkTabsErr("Couldn't open that sheet — check the link and that it's shared."); setBlkTabs([]); }
+  });
   const openDnc = () => run("dnc", async () => {
     if (!client) { setClientHint("Pick a client first — the DNC list is per client."); return; }
     setDnc(await api.getDnc(client));
     let conn = { sheet: "", tab: "" };
     try { conn = await api.getClientBlocklist(client); } catch { /* none */ }
-    setBlkConn(conn); setBlkPreview(null); setDncOpen(true);
-    // if already connected, load the count/preview in the background so the top card fills in
-    if (conn.tab) api.setClientBlocklist(client, conn.sheet, conn.tab).then((r) => setBlkPreview(r)).catch(() => {});
+    setBlkConn(conn); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr(""); setDncOpen(true);
+    if (conn.tab) {
+      // already connected — fill the count/preview in the background (validate, don't re-store)
+      api.setClientBlocklist(client, conn.sheet, conn.tab).then((r) => setBlkPreview(r)).catch(() => {});
+    } else {
+      loadBlkTabs("");   // pre-load the shared sheet's tabs so the dropdown is ready immediately
+    }
   });
+  // Explicit connect — only fires on button click; picking a tab in the dropdown never submits.
   const connectBlk = () => run("blk", async () => {
+    if (!blkConn.tab.trim()) return;
     const r = await api.setClientBlocklist(client, blkConn.sheet, blkConn.tab);
     setBlkPreview(r);
-    if (r.ok) toast(`Connected — ${r.count} domains from "${blkConn.tab}"`, "success");
+    if (r.ok) toast(`Connected — ${r.count.toLocaleString()} domains${r.emails ? ` + ${r.emails} emails` : ""} from "${blkConn.tab}"`, "success");
     else toast(r.error || "Couldn't connect to that tab", "error");
   });
   const disconnectBlk = () => run("blk", async () => {
     await api.setClientBlocklist(client, "", "");
-    setBlkConn({ sheet: "", tab: "" }); setBlkPreview(null);
+    setBlkConn({ sheet: "", tab: "" }); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr("");
+    loadBlkTabs("");
     toast("Block-list sheet disconnected", "info");
   });
   const addDnc = () => run("dnc", async () => {
@@ -930,13 +950,32 @@ export default function App() {
             ) : (
               <div className="conn-card">
                 <div className="conn-title">🔗 Connect to a block-list sheet</div>
-                <div className="conn-sub">Point this client at a tab — its domains load automatically every run (checks columns C–G, any format).</div>
-                <input className="conn-input" value={blkConn.sheet} onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value })} placeholder="Sheet link — optional, blank = shared block-list sheet" />
-                <div className="row" style={{ marginTop: 6 }}>
-                  <input className="conn-input" value={blkConn.tab} onChange={(e) => setBlkConn({ ...blkConn, tab: e.target.value })} placeholder="Tab name, e.g. Sales Boutique" style={{ flex: 1 }}
-                    onKeyDown={(e) => { if (e.key === "Enter") connectBlk(); }} />
-                  <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>{busy === "blk" ? "Connecting…" : "Connect"}</button>
+                <div className="conn-sub">Pick the tab for this client — its domains &amp; blocked emails load automatically on every run (matches columns C–G, any format).</div>
+
+                <label className="conn-lbl">Sheet</label>
+                <div className="conn-field">
+                  <input className="conn-input" value={blkConn.sheet}
+                    onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value, tab: "" })}
+                    placeholder="Paste a Sheets link — or leave blank for the shared block-list sheet" style={{ flex: 1 }} />
+                  <button className="ghost sm" disabled={busy === "blktabs"} onClick={() => loadBlkTabs(blkConn.sheet)}
+                    title="Load the tabs in this sheet">{busy === "blktabs" ? "Loading…" : "↻ Load tabs"}</button>
                 </div>
+
+                <label className="conn-lbl">Tab</label>
+                <div className="conn-field">
+                  <div className="conn-select-wrap" style={{ flex: 1 }}>
+                    <select className="conn-select" value={blkConn.tab} disabled={busy === "blktabs" || !(blkTabs && blkTabs.length)}
+                      onChange={(e) => setBlkConn({ ...blkConn, tab: e.target.value })}>
+                      <option value="">{busy === "blktabs" ? "Loading tabs…" : (blkTabs && blkTabs.length ? "Select a tab…" : "No tabs loaded")}</option>
+                      {(blkTabs || []).map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </div>
+                  <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>
+                    {busy === "blk" ? "Connecting…" : "Connect"}
+                  </button>
+                </div>
+                {blkTabs && blkTabs.length > 0 && <div className="conn-hint">{blkTabs.length} tab{blkTabs.length === 1 ? "" : "s"} in this sheet</div>}
+                {blkTabsErr && <div className="warn" style={{ marginTop: 6 }}>{blkTabsErr}</div>}
                 {blkPreview && !blkPreview.ok && <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>}
               </div>
             )}
@@ -990,7 +1029,11 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        <span>{c}{client === c && <span className="hint"> · active</span>}</span>
+                        <span className="client-id">
+                          <span className="client-av">{c.trim().charAt(0).toUpperCase() || "?"}</span>
+                          <span className="client-nm">{c}</span>
+                          {client === c && <span className="client-active">active</span>}
+                        </span>
                         <span className="row">
                           <button className="ghost sm" onClick={() => { setEditClient(c); setEditName(c); }} title="Rename">✏️ Edit</button>
                           <button className="ghost sm" disabled={busy === "client"} onClick={() => deleteClientFn(c)} title="Remove client">🗑 Remove</button>

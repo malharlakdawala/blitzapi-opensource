@@ -31,11 +31,17 @@ async def enums() -> dict:
 
 
 @router.get("/blocklists")
-async def blocklists() -> dict:
-    """Client blocklist tabs from the shared Sales Boutique blocklist sheet.
+async def blocklists(sheet: str = "") -> dict:
+    """Client blocklist tabs. With no `sheet`, lists tabs of the shared Sales Boutique sheet;
+    pass a Sheets URL/id to list that sheet's tabs (for the client DNC connect picker).
     `configured` is False until the Google service account is set up + the sheet is shared with it."""
+    import asyncio
     configured = _google_creds_info() is not None
-    return {"configured": configured, "tabs": bl.list_tabs() if configured else []}
+    if not configured:
+        return {"configured": False, "tabs": []}
+    sheet_id = bl.extract_sheet_id(sheet)
+    tabs = await asyncio.to_thread(bl.list_tabs, sheet_id)
+    return {"configured": True, "tabs": tabs}
 
 
 @router.post("/blocklists/preview")

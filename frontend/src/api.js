@@ -19,7 +19,7 @@ async function req(path, method = "GET", body) {
 export const api = {
   health: () => req("/health"),
   enums: () => req("/api/enums"),
-  blocklists: () => req("/api/blocklists"),
+  blocklists: (sheet = "") => req(`/api/blocklists${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ""}`),
   blocklistPreview: (tabs) => req("/api/blocklists/preview", "POST", { tabs }),
   parse: (text) => req("/api/parse", "POST", { text }),
   count: (filters) => req("/api/count", "POST", filters),
