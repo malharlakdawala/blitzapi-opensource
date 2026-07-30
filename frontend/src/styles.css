@@ -86,8 +86,24 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .runningdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 7px;
   vertical-align: middle; background: var(--green); box-shadow: 0 0 0 0 rgba(34,197,94,.6);
   animation: pulse-dot 1.6s infinite; }
-.clientsel { padding: 7px 11px; border-radius: 7px; border: 1px solid var(--field-border);
-  background: var(--field); color: var(--text); font-size: 13px; }
+.clientsel { padding: 7px 30px 7px 32px; border-radius: 8px; border: 1px solid var(--field-border);
+  background: var(--field); color: var(--text); font-size: 13px; font-weight: 600; min-width: 178px;
+  appearance: none; cursor: pointer; transition: border-color .12s, box-shadow .12s, background-color .12s;
+  /* left person glyph + right chevron, both as inline SVG */
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%236b7a90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%236b7a90' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat;
+  background-position: 10px center, right 11px center; }
+.clientsel:hover { border-color: #9fb0c6; background-color: var(--panel); }
+.clientsel:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+/* the "Manage clients…" entry stands apart from the client names */
+.clientsel option[value="__manage"] { color: var(--accent-d); font-weight: 700; background: #eef4ff; }
+.clientsel option:disabled { color: #c3cddb; }
+@media (prefers-color-scheme: dark) {
+  .clientsel option[value="__manage"] { color: #93c5fd; background: #1e293b; }
+  .clientsel:hover { background-color: var(--panel2); }
+}
 
 /* Modal (DNC manager) */
 .modal-back { position: fixed; inset: 0; background: rgba(16,24,40,.14); z-index: 100;
