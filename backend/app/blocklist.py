@@ -13,6 +13,8 @@ Requires the Google service account (share the blocklist sheet with its client_e
 """
 from __future__ import annotations
 
+import re
+
 from .enrich import normalize_domain
 
 BLOCKLIST_SHEET_ID = "1BGSGkJiJzFsx9yOsn_rxKBjO73mkI2LRvcWZQjckdoU"
@@ -20,8 +22,17 @@ _SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly",
            "https://www.googleapis.com/auth/drive.readonly"]
 
 
-def _open_sheet():
-    """Return the gspread Spreadsheet, or None if creds aren't configured."""
+def extract_sheet_id(link_or_id: str) -> str:
+    """Accept a full Google Sheets URL or a bare id; return the id. Blank -> the global sheet."""
+    s = (link_or_id or "").strip()
+    if not s:
+        return BLOCKLIST_SHEET_ID
+    m = re.search(r"/spreadsheets/d/([a-zA-Z0-9_-]+)", s)
+    return m.group(1) if m else s
+
+
+def _open_sheet(sheet_id: str | None = None):
+    """Return the gspread Spreadsheet (given id or the global blocklist sheet), or None if no creds."""
     try:
         import gspread
         from google.oauth2.service_account import Credentials
@@ -30,20 +41,36 @@ def _open_sheet():
         if info is None:
             return None
         creds = Credentials.from_service_account_info(info, scopes=_SCOPES)
-        return gspread.authorize(creds).open_by_key(BLOCKLIST_SHEET_ID)
+        return gspread.authorize(creds).open_by_key(sheet_id or BLOCKLIST_SHEET_ID)
     except Exception:  # noqa: BLE001 — fail open
         return None
 
 
-def list_tabs() -> list[str]:
+def list_tabs(sheet_id: str | None = None) -> list[str]:
     """Client tab titles in the blocklist sheet (for the UI picker). [] if no creds."""
-    sh = _open_sheet()
+    sh = _open_sheet(sheet_id)
     if sh is None:
         return []
     try:
         return [ws.title for ws in sh.worksheets()]
     except Exception:  # noqa: BLE001
         return []
+
+
+def preview_tab(tab: str, sheet_id: str | None = None) -> dict:
+    """Validate a (sheet, tab) connection: return {ok, count, sample, error} for the UI 'Connect'
+    button — a green tick + a first-few-domains preview so a user can confirm it's the right tab."""
+    sh = _open_sheet(sheet_id)
+    if sh is None:
+        return {"ok": False, "count": 0, "sample": [], "error": "Google service account not configured."}
+    try:
+        sh.worksheet(tab)
+    except Exception:  # noqa: BLE001
+        avail = [ws.title for ws in sh.worksheets()] if sh else []
+        return {"ok": False, "count": 0, "sample": [],
+                "error": f'Tab "{tab}" not found. Tabs in this sheet: {", ".join(avail[:20]) or "(none)"}'}
+    doms = sorted(load_blocked_domains([tab], sheet_id))
+    return {"ok": True, "count": len(doms), "sample": doms[:5], "error": ""}
 
 
 def _row_domain(row: list[str]) -> str:
@@ -57,9 +84,9 @@ def _row_domain(row: list[str]) -> str:
     return normalize_domain(col_a)
 
 
-def load_blocked_domains(tabs: list[str]) -> set[str]:
+def load_blocked_domains(tabs: list[str], sheet_id: str | None = None) -> set[str]:
     """Exact blocked domains across the selected client tabs (email-level rows ignored)."""
-    sh = _open_sheet()
+    sh = _open_sheet(sheet_id)
     out: set[str] = set()
     if sh is None or not tabs:
         return out
@@ -81,8 +108,8 @@ def load_blocked_domains(tabs: list[str]) -> set[str]:
 class BlocklistFilter:
     """Exact-domain blocklist built from selected client tab(s)."""
 
-    def __init__(self, tabs: list[str] | None):
-        self.domains: set[str] = load_blocked_domains(tabs or [])
+    def __init__(self, tabs: list[str] | None, sheet_id: str | None = None):
+        self.domains: set[str] = load_blocked_domains(tabs or [], sheet_id)
 
     def blocks_domain(self, domain: str) -> bool:
         d = normalize_domain(domain or "")

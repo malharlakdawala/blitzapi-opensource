@@ -23,7 +23,8 @@ from datetime import datetime, timezone
 log = logging.getLogger("icp")
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
-from .blocklist import BlocklistFilter
+from .blocklist import BlocklistFilter, extract_sheet_id, load_blocked_domains
+from . import clients as clients_mod
 from .clients import DncFilter, load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
 from .currentrole import title_match_label
@@ -352,6 +353,14 @@ class JobManager:
                 self._crumb(job_id, "run_start")
                 # reads the blocklist Google Sheet (blocking gspread) -> thread so it can't stall health checks
                 blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
+                # Auto-include the client's CONNECTED block-list tab (Brent: connect a client to a
+                # sheet tab once, and every run for that client applies it — no manual tab-picking).
+                if cfg.client:
+                    conn = clients_mod.get_blocklist_conn(cfg.client)
+                    if conn.get("tab"):
+                        extra = await asyncio.to_thread(
+                            load_blocked_domains, [conn["tab"]], extract_sheet_id(conn.get("sheet")))
+                        blk.domains |= extra
                 self._crumb(job_id, f"blocklist_done size={blk.size}")
                 dnc = DncFilter(cfg.client, cfg.client_blocklists)   # per-client file DNC (emails + domains)
                 used = load_used(cfg.client) if cfg.client else {}

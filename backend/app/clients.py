@@ -58,6 +58,54 @@ def delete_client(name: str) -> dict:
     return {"deleted": name, "clients": clients}
 
 
+def rename_client(old: str, new: str) -> dict:
+    """Rename a client (and move its DNC file). Used-lead memory keyed by the old name is left as-is."""
+    _ensure()
+    new = (new or "").strip()
+    if not new:
+        return {"error": "New name is required."}
+    clients = list_clients()
+    if any(c.get("name") == new for c in clients if c.get("name") != old):
+        return {"error": f'A client named "{new}" already exists.'}
+    found = False
+    for c in clients:
+        if c.get("name") == old:
+            c["name"] = new
+            found = True
+            break
+    if not found:
+        return {"error": "Client not found."}
+    _CLIENTS_FILE.write_text(json.dumps(clients, indent=2), encoding="utf-8")
+    oldp, newp = _dnc_path(old), _dnc_path(new)
+    if oldp.exists() and _slug(old) != _slug(new):
+        newp.parent.mkdir(parents=True, exist_ok=True)
+        oldp.replace(newp)
+    return {"renamed": new, "clients": clients}
+
+
+def get_blocklist_conn(name: str) -> dict:
+    """The client's connected block-list source: {sheet, tab} (blank if none)."""
+    for c in list_clients():
+        if c.get("name") == name:
+            return {"sheet": c.get("blocklist_sheet", ""), "tab": c.get("blocklist_tab", "")}
+    return {"sheet": "", "tab": ""}
+
+
+def set_blocklist_conn(name: str, sheet: str, tab: str) -> dict:
+    """Store (or clear, if tab is blank) the client's block-list sheet+tab connection."""
+    _ensure()
+    clients = list_clients()
+    for c in clients:
+        if c.get("name") == name:
+            c["blocklist_sheet"] = (sheet or "").strip()
+            c["blocklist_tab"] = (tab or "").strip()
+            break
+    else:
+        clients.append({"name": name, "blocklist_sheet": (sheet or "").strip(), "blocklist_tab": (tab or "").strip()})
+    _CLIENTS_FILE.write_text(json.dumps(clients, indent=2), encoding="utf-8")
+    return get_blocklist_conn(name)
+
+
 # ---------------------------------------------------------------- DNC
 def _dnc_path(client: str) -> Path:
     return _CLIENTS_DIR / f"{_slug(client)}.dnc.json"

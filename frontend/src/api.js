@@ -38,9 +38,12 @@ export const api = {
   clients: () => req("/api/clients"),
   createClient: (name) => req("/api/clients", "POST", { name }),
   deleteClient: (name) => req(`/api/clients/${encodeURIComponent(name)}`, "DELETE"),
+  renameClient: (oldName, name) => req(`/api/clients/${encodeURIComponent(oldName)}`, "PUT", { name }),
   getDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`),
   addDnc: (c, entries) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "POST", { entries }),
   clearDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "DELETE"),
+  getClientBlocklist: (c) => req(`/api/clients/${encodeURIComponent(c)}/blocklist`),
+  setClientBlocklist: (c, sheet, tab) => req(`/api/clients/${encodeURIComponent(c)}/blocklist`, "POST", { sheet, tab }),
   // ---- feature-parity additions ----
   account: () => req("/api/account"),
   searchCompanies: (filters, limit = 25) => req(`/api/search/companies?limit=${limit}`, "POST", filters),

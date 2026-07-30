@@ -79,18 +79,32 @@ export default function App() {
     if (client === name) setClient("");
     toast(`Client "${name}" removed`, "info");
   });
-  const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
-  const newClient = () => run("client", async () => {
-    const name = window.prompt("New client name (used for DNC + used-lead memory):");
-    if (!name || !name.trim()) return;
-    await api.createClient(name.trim());
+  const [editClient, setEditClient] = useState(null);   // client name being renamed
+  const [editName, setEditName] = useState("");
+  const renameClientFn = () => run("client", async () => {
+    const nn = editName.trim();
+    if (!nn) return;
+    if (nn === editClient) { setEditClient(null); return; }
+    const r = await api.renameClient(editClient, nn);
+    if (r.error) { toast(r.error, "error"); return; }
     await loadClients();
-    setClient(name.trim());
-    toast(`Client "${name.trim()}" added`, "success");
+    if (client === editClient) setClient(nn);
+    setEditClient(null); toast(`Renamed to "${nn}"`, "success");
   });
+  const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
+  const [blkConn, setBlkConn] = useState({ sheet: "", tab: "" });
+  const [blkPreview, setBlkPreview] = useState(null);   // { ok, count, sample, error }
   const openDnc = () => run("dnc", async () => {
     if (!client) { setClientHint("Pick a client first — the DNC list is per client."); return; }
-    setDnc(await api.getDnc(client)); setDncOpen(true);
+    setDnc(await api.getDnc(client));
+    try { setBlkConn(await api.getClientBlocklist(client)); } catch { setBlkConn({ sheet: "", tab: "" }); }
+    setBlkPreview(null); setDncOpen(true);
+  });
+  const connectBlk = () => run("blk", async () => {
+    const r = await api.setClientBlocklist(client, blkConn.sheet, blkConn.tab);
+    setBlkPreview(r);
+    if (r.ok) toast(`Connected — ${r.count} domains from "${blkConn.tab}"`, "success");
+    else toast(r.error || "Couldn't connect to that tab", "error");
   });
   const addDnc = () => run("dnc", async () => {
     if (!dncInput.trim()) return;
@@ -423,14 +437,13 @@ export default function App() {
         <div className="topfields">
           <span className="clientwrap">
             <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
-              onChange={(e) => { setClientHint(""); e.target.value === "__new" ? newClient() : setClient(e.target.value); }}>
+              onChange={(e) => { setClientHint(""); setClient(e.target.value); }}>
               <option value="">No client</option>
               {clients.map((c) => <option key={c} value={c}>{c}</option>)}
               {client && !clients.includes(client) && <option value={client}>{client}</option>}
-              <option value="__new">＋ New client…</option>
             </select>
+            <button className="clientmanage" onClick={() => { setNewClientName(""); setEditClient(null); setManageOpen(true); }} title="Add, rename or remove clients">👥 Manage clients</button>
             <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
-            <button className="ghost sm" onClick={() => setManageOpen(true)} title="Add / remove clients">⚙ Clients</button>
             {clientHint && <div className="field-hint">{clientHint}</div>}
           </span>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
@@ -890,6 +903,24 @@ export default function App() {
               <button className="ghost sm" onClick={() => setDncOpen(false)}>Close ✕</button>
             </div>
             <p className="muted">Hard exclusion for this client (existing customers, unsubscribes, competitors). Applied automatically during a pull — domains dropped before spending credits, emails removed after enrichment. Never exported.</p>
+
+            <div className="grouphdr">🔗 Connect to a block-list sheet</div>
+            <div className="muted" style={{ marginBottom: 6 }}>Point this client at a tab in your block-list Google Sheet — its domains load automatically on every run for this client (no manual pasting).</div>
+            <label>Sheet link <span className="hint">optional — blank uses the shared block-list sheet</span></label>
+            <input value={blkConn.sheet} onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value })} placeholder="https://docs.google.com/spreadsheets/d/…" />
+            <label>Tab name</label>
+            <div className="row">
+              <input value={blkConn.tab} onChange={(e) => { setBlkConn({ ...blkConn, tab: e.target.value }); setBlkPreview(null); }} placeholder="e.g. Sales Boutique" style={{ flex: 1 }}
+                onKeyDown={(e) => { if (e.key === "Enter") connectBlk(); }} />
+              <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>{busy === "blk" ? "Connecting…" : "Connect"}</button>
+              {blkConn.tab && !blkPreview && <button className="ghost sm" onClick={() => { setBlkConn({ sheet: "", tab: "" }); api.setClientBlocklist(client, "", ""); setBlkPreview(null); }}>Disconnect</button>}
+            </div>
+            {blkPreview && (blkPreview.ok
+              ? <div className="okmsg" style={{ marginTop: 6 }}>✓ Connected — <b>{blkPreview.count}</b> domains loaded{blkPreview.sample?.length ? `. First few: ${blkPreview.sample.join(", ")}` : ""}</div>
+              : <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>)}
+            {!blkPreview && blkConn.tab && <div className="hint" style={{ marginTop: 4 }}>Connected to tab "{blkConn.tab}". Click Connect to re-check / preview.</div>}
+
+            <div className="grouphdr" style={{ marginTop: 16 }}>Or add manually</div>
             <label>Add emails or domains <span className="hint">comma / newline separated</span></label>
             <textarea rows={3} value={dncInput} onChange={(e) => setDncInput(e.target.value)} placeholder="jane@acme.com, acme.com, competitor.com" />
             <div className="row" style={{ marginTop: 8 }}>
@@ -933,8 +964,22 @@ export default function App() {
               <div className="client-list">
                 {clients.map((c) => (
                   <div key={c} className="client-row">
-                    <span>{c}{client === c && <span className="hint"> · active</span>}</span>
-                    <button className="ghost sm" disabled={busy === "client"} onClick={() => deleteClientFn(c)} title="Remove client">🗑 Remove</button>
+                    {editClient === c ? (
+                      <>
+                        <input value={editName} autoFocus onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") renameClientFn(); if (e.key === "Escape") setEditClient(null); }} style={{ flex: 1 }} />
+                        <button className="primary sm" disabled={busy === "client"} onClick={renameClientFn}>Save</button>
+                        <button className="ghost sm" onClick={() => setEditClient(null)}>Cancel</button>
+                      </>
+                    ) : (
+                      <>
+                        <span>{c}{client === c && <span className="hint"> · active</span>}</span>
+                        <span className="row">
+                          <button className="ghost sm" onClick={() => { setEditClient(c); setEditName(c); }} title="Rename">✏️ Edit</button>
+                          <button className="ghost sm" disabled={busy === "client"} onClick={() => deleteClientFn(c)} title="Remove client">🗑 Remove</button>
+                        </span>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
