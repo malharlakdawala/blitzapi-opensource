@@ -639,9 +639,14 @@ class JobManager:
                 await asyncio.gather(*(enrich(l) for l in deliverable))
                 self._crumb(job_id, "enrich_done")
                 # Register Blitz-FOUND emails as claimed, so a later synthesized guess can't reuse one.
+                # If Blitz itself returns the same address for another person (a duplicate/near-dup
+                # profile — e.g. "Michael Gamble" + "Michael G." at one company), flag the later one so
+                # a reviewer can drop it (final email-level dedupe, Brent CK8).
                 for l in deliverable:
                     e = (l.get("email") or "").strip().lower()
                     if e:
+                        if e in claimed:
+                            l["duplicate_email"] = True
                         claimed.add(e)
 
                 # 3b) email recovery — synthesize first.last@domain for passers Blitz gave no email,

@@ -144,6 +144,8 @@ def _email_audit_cols(lead: dict) -> dict:
     dom_ok = bool(webroot and eroot and (webroot == eroot or webroot in eroot or eroot in webroot))
     name_ok = bool(compslug and eroot and (compslug == eroot or compslug in eroot or eroot in compslug))
     alerts = []
+    if lead.get("duplicate_email"):
+        alerts.append("Duplicate email — same address on another lead (likely a duplicate profile)")
     if not dom_ok and not name_ok:
         alerts.append(f'Email domain "{edom}" does not match website/company')
     # A GUESSED address whose domain isn't the company's is the exact case Brent flagged (a guess
