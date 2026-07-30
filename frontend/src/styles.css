@@ -97,11 +97,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   background-position: 10px center, right 11px center; }
 .clientsel:hover { border-color: #9fb0c6; background-color: var(--panel); }
 .clientsel:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
-/* the "Manage clients…" entry stands apart from the client names */
-.clientsel option[value="__manage"] { color: var(--accent-d); font-weight: 700; background: #eef4ff; }
+/* the "Manage clients…" entry stands apart — solid blue with white text */
+.clientsel option[value="__manage"] { color: #fff; font-weight: 700; background: var(--accent-d); }
 .clientsel option:disabled { color: #c3cddb; }
 @media (prefers-color-scheme: dark) {
-  .clientsel option[value="__manage"] { color: #93c5fd; background: #1e293b; }
   .clientsel:hover { background-color: var(--panel2); }
 }
 
