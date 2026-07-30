@@ -50,7 +50,7 @@ CANONICAL_HEADER = [
     "Person City", "Person Country", "Location", "Company HQ City", "Company HQ Country",
     "Original Industry", "Industry", "# of Employees", "Website Traffic Tier",
     "Target Industry", "Force-Fit Industry",
-    "Email", "Sendable", "Verification Status", "Verification Quality", "Email Source",
+    "Email", "Sendable", "Email Confidence", "Verification Status", "Verification Quality", "Email Source",
     "Person Linkedin Url", "Company Linkedin Url",
     "Company Description", "Company Keywords",
     "Blocklist", "Company RTRO", "Sustainability RTRO", "News RTRO",
@@ -123,16 +123,20 @@ def _formal_de(lead: dict) -> str:
 
 
 def _email_audit_cols(lead: dict) -> dict:
-    """The n8n-style granular match columns + quality alert, derived from the lead's email."""
+    """The n8n-style granular match columns + quality alert + a plain-English confidence tier,
+    derived from the lead's email. 'Email Confidence' lets a reviewer tell a Blitz-FOUND address
+    (high) from a pattern-GUESSED one (lower) at a glance — they otherwise look identical."""
     email = (lead.get("email") or "").strip()
+    guessed = lead.get("email_source") == "synthesized_pattern"
     if "@" not in email:
         return {"Name-Email Match": "NO_EMAIL", "Company-Domain Match": "NO_EMAIL",
-                "Company-Name Match": "NO_EMAIL", "Quality Alert": "", "Quality Alert Count": 0}
+                "Company-Name Match": "NO_EMAIL", "Email Confidence": "",
+                "Quality Alert": "", "Quality Alert Count": 0}
     edom = email.split("@", 1)[1].lower()
     name_status = "OK" if lead.get("name_match") == "yes" else "MISMATCH"
     if is_free_mail(email):
         return {"Name-Email Match": name_status, "Company-Domain Match": "NO_DATA",
-                "Company-Name Match": "NO_DATA",
+                "Company-Name Match": "NO_DATA", "Email Confidence": "Low — personal domain",
                 "Quality Alert": "Free/personal email domain", "Quality Alert Count": 1}
     eroot = root_label(edom)
     webroot = root_label(lead.get("website") or "")
@@ -142,10 +146,20 @@ def _email_audit_cols(lead: dict) -> dict:
     alerts = []
     if not dom_ok and not name_ok:
         alerts.append(f'Email domain "{edom}" does not match website/company')
+    # A GUESSED address whose domain isn't the company's is the exact case Brent flagged (a guess
+    # landing on a shared catch-all like uk.com that verifies "ok" but isn't really the company).
+    if guessed and not dom_ok:
+        alerts.append("Guessed email on a domain that isn't the company's — verify before use")
+        confidence = "Low — guessed, domain mismatch"
+    elif guessed:
+        confidence = "Medium — guessed (pattern), domain matches"
+    else:
+        confidence = "High — found by Blitz"
     return {
         "Name-Email Match": name_status,
         "Company-Domain Match": "OK" if dom_ok else "MISMATCH",
         "Company-Name Match": "OK" if name_ok else "MISMATCH",
+        "Email Confidence": confidence,
         "Quality Alert": "; ".join(alerts),
         "Quality Alert Count": len(alerts),
     }

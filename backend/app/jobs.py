@@ -379,6 +379,7 @@ class JobManager:
                              "processed": 0, "delivered": 0, "exhausted": False,
                              "counts": {}, "seen": [], "chunk": 0, "done": False}
                 seen: set[str] = set(state["seen"])
+                claimed: set[str] = set(state.get("claimed", []))   # every email assigned this run (dedupe guard)
 
                 # ONE append-capable output object, reused across every chunk (progressive delivery).
                 # On resume, DON'T wipe the sheet — keep the rows already delivered, keep appending.
@@ -413,7 +414,7 @@ class JobManager:
                     chunk = await self._collect_chunk(job_id, cfg, blk, dnc, shards, state, seen, CHUNK, raw_cap)
                     self._crumb(job_id, f"collect_done got={len(chunk)}")
                     if chunk:
-                        leads = await self._process(job_id, cfg, chunk, used, dnc)
+                        leads = await self._process(job_id, cfg, chunk, used, dnc, claimed)
                         self._crumb(job_id, f"process_done leads={len(leads)}")
                         # tally catch-all verdicts — leads at catch-all domains (e.g. Google) can't be
                         # confirmed sendable; surfacing this explains a low/zero sendable count honestly.
@@ -449,6 +450,7 @@ class JobManager:
                                         datetime.now(timezone.utc).strftime("%Y-%m-%d"))
                         # checkpoint AFTER the chunk is written -> a crash resumes without re-buying it
                         state["seen"] = list(seen)
+                        state["claimed"] = sorted(claimed)      # persist the dedupe set for resume
                         state["resume_attempts"] = 0   # forward progress — clear the crash-loop counter
                         self._save_state(job_id, state)
                         meta["counts"] = state["counts"]
@@ -584,7 +586,7 @@ class JobManager:
         return new
 
     async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
-                       used: dict, dnc: DncFilter) -> list[dict]:
+                       used: dict, dnc: DncFilter, claimed: set) -> list[dict]:
         """ICP-score FIRST (title/location — no enrichment needed), then enrich ONLY the deliverable
         (passed/manual) leads. A 20k search that passes ~2k does ~2k enrich calls, not 20k —
         big speed + credit win, since ICP-pass is independent of email."""
@@ -635,6 +637,11 @@ class JobManager:
                         self._save(job_id)
                 await asyncio.gather(*(enrich(l) for l in deliverable))
                 self._crumb(job_id, "enrich_done")
+                # Register Blitz-FOUND emails as claimed, so a later synthesized guess can't reuse one.
+                for l in deliverable:
+                    e = (l.get("email") or "").strip().lower()
+                    if e:
+                        claimed.add(e)
 
                 # 3b) email recovery — synthesize first.last@domain for passers Blitz gave no email,
                 #     MV-verify, promote only confirmed-deliverable (no catch-all promotion)
@@ -642,7 +649,7 @@ class JobManager:
                     meta["phase"] = "recover"
                     self._save(job_id)
                     self._crumb(job_id, "recover_start")
-                    await self._recover_emails(mv, deliverable)
+                    await self._recover_emails(mv, deliverable, claimed)
                     self._crumb(job_id, "recover_done")
         finally:
             await mv.aclose()
@@ -765,13 +772,14 @@ class JobManager:
             lead["verification_quality"] = res["quality"]
             lead["sendable"] = sendable(res["result"], lead["domain_match"])
 
-    async def _recover_emails(self, mv, leads: list[dict]) -> None:
-        """For passed leads with no Blitz email: try standard first.last@domain patterns,
+    async def _recover_emails(self, mv, leads: list[dict], claimed: set) -> None:
+        """For passed leads with no Blitz email: try surname-based first.last@domain patterns,
         MV-verify each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion.
 
-        Leads run CONCURRENTLY (candidates within a lead stay sequential so we stop at the first
-        'ok'); MillionVerifier's own semaphore bounds real concurrency. This is the difference
-        between hundreds of serial verifies and a pipelined pass."""
+        `claimed` is the run-level set of emails already assigned (Blitz-found + earlier synthesized).
+        A synthesized guess is NEVER allowed to reuse a claimed address — that's what produced Brent's
+        two-different-people-same-email collisions (two 'Ebba's -> ebba@... ). Leads run CONCURRENTLY;
+        MillionVerifier's own semaphore bounds real concurrency."""
         targets = [l for l in leads if not l.get("email") and l.get("_passed")]
         if not targets:
             return
@@ -781,18 +789,27 @@ class JobManager:
             async with sem:
                 dom = lead.get("company_domain") or ""
                 for cand in pattern_candidates(lead.get("first_name", ""), lead.get("last_name", ""), dom):
+                    if cand.lower() in claimed:            # taken by another person -> don't reuse
+                        continue
                     res = await mv.verify(cand)
-                    if res["result"] == "ok":
-                        lead["email"] = cand
-                        lead["email_source"] = "synthesized_pattern"
-                        lead["blitz_email_status"] = "synthesized"
-                        lead["domain_match"] = "yes"          # same corporate domain by construction
-                        lead["name_match"] = name_match(cand, lead.get("first_name", ""), lead.get("last_name", ""))
-                        lead["verification_provider"] = "MillionVerifier"
-                        lead["verification_status"] = res["result"]
-                        lead["verification_quality"] = res["quality"]
-                        lead["sendable"] = True
-                        return
+                    if res["result"] != "ok":
+                        continue
+                    if cand.lower() in claimed:            # re-check after the await (concurrency)
+                        continue
+                    claimed.add(cand.lower())
+                    lead["email"] = cand
+                    lead["email_source"] = "synthesized_pattern"
+                    lead["blitz_email_status"] = "synthesized"
+                    # Honest domain match: the guess sits on company_domain, but that may be a shared
+                    # catch-all (e.g. uk.com) that isn't the company's real domain — compare to the
+                    # company website/name so the sheet flags a mismatch instead of asserting "yes".
+                    lead["domain_match"] = domain_match(cand, lead.get("company", ""), lead.get("website", ""))
+                    lead["name_match"] = name_match(cand, lead.get("first_name", ""), lead.get("last_name", ""))
+                    lead["verification_provider"] = "MillionVerifier"
+                    lead["verification_status"] = res["result"]
+                    lead["verification_quality"] = res["quality"]
+                    lead["sendable"] = True
+                    return
         await asyncio.gather(*(one(l) for l in targets))
 
     async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:

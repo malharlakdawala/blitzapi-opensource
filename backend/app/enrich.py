@@ -126,12 +126,12 @@ def pattern_candidates(first_name: str, last_name: str, domain: str) -> list[str
         return []
     f = re.sub(r"[^a-z0-9]", "", _ascii(first_name))
     l = re.sub(r"[^a-z0-9]", "", _ascii(last_name))
-    if not f:
+    if not f or not l:
+        # No surname -> we can't build a PERSON-SPECIFIC address. A bare `first@domain` (e.g.
+        # ebba@acme.com) collides for any two people sharing a first name at the same company —
+        # MillionVerifier confirms the mailbox is real but not WHO owns it. Never guess those.
         return []
-    if l:
-        locals_ = [f"{f}.{l}", f, f"{f[0]}{l}", f"{f[0]}.{l}", f"{f}{l}", f"{l}.{f}"]
-    else:
-        locals_ = [f]
+    locals_ = [f"{f}.{l}", f"{f[0]}{l}", f"{f[0]}.{l}", f"{f}{l}", f"{l}.{f}"]
     seen, out = set(), []
     for lp in locals_:
         e = f"{lp}@{dom}"
