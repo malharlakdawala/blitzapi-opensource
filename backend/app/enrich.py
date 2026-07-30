@@ -30,17 +30,33 @@ FREE_MAIL = {
 # against — and synthesizing e.g. chris@linkedin.com produces a mailbox MillionVerifier confirms as
 # "ok" but that obviously isn't the person's work email (Brent's deep-dive). Extendable list.
 NON_COMPANY_DOMAINS = {
-    # URL shorteners
-    "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "buff.ly", "is.gd", "rebrand.ly", "rb.gy",
-    "cutt.ly", "shorturl.at", "s.id", "tiny.cc", "v.gd", "x.co", "soo.gd", "lnk.to", "po.st", "qr.ae",
-    "adf.ly", "bl.ink", "short.io", "tly.so", "tr.im", "clck.ru", "shrtco.de", "tiny.pl",
-    # link-in-bio pages
+    # --- URL shorteners (Brent's list + expanded) ---
+    "bit.ly", "bitly.com", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "buff.ly", "is.gd", "rebrand.ly",
+    "rb.gy", "cutt.ly", "shorturl.at", "s.id", "tiny.cc", "v.gd", "x.co", "soo.gd", "lnk.to", "po.st",
+    "qr.ae", "adf.ly", "bl.ink", "short.io", "tly.so", "tr.im", "clck.ru", "shrtco.de", "tiny.pl",
+    "t.ly", "j.mp", "mcaf.ee", "amzn.to", "youtu.be", "wp.me", "ift.tt", "dlvr.it", "trib.al", "spr.ly",
+    "ln.is", "hub.am", "snip.ly", "ctt.ec", "fw.to", "kutt.it", "1url.com", "u.to", "cli.re",
+    "smarturl.it", "hyperurl.co", "urlz.fr", "urlgeni.us", "shorte.st", "linkbucks.com", "git.io",
+    "g.co", "apple.co", "spoti.fi", "flip.it", "nyti.ms", "redd.it", "sh.st", "tgr.ph", "db.tt",
+    "dld.bz", "ity.im", "gg.gg", "shrturi.com", "shorturl.gg", "lnkd.in", "fb.me", "chilp.it",
+    "clkuk.com", "prettyli.nk", "onelink.to", "l8r.it", "qrco.de", "flowco.de", "vist.ly", "ur.ly",
+    # --- link-in-bio / bio pages ---
     "linktr.ee", "linkin.bio", "beacons.ai", "campsite.bio", "lnk.bio", "milkshake.app", "shor.by",
     "taplink.cc", "solo.to", "bio.link", "carrd.co", "tap.bio", "znk.io", "koji.to", "flowcode.com",
-    "withkoji.com", "bio.site", "allmylinks.com", "linkpop.com", "stan.store",
-    # social platforms
-    "linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com",
-    "tiktok.com", "pinterest.com", "threads.net", "m.me", "wa.me",
+    "withkoji.com", "bio.site", "allmylinks.com", "linkpop.com", "stan.store", "hoo.be", "msha.ke",
+    "komi.io", "snipfeed.co", "direct.me", "contactinbio.com", "biolinky.co", "heylink.me", "about.me",
+    "linkfly.to", "willow.co", "znap.link", "biolink.us", "lynk.id", "many.link", "ee.link",
+    "link.me", "url.bio", "mez.link", "linkbio.co", "feedlink.io", "lnk.bio", "shorby.com",
+    "later.com", "linkstack.org", "gravatar.com", "linktree.com", "bio.fm",
+    # --- social / media / profile platforms ---
+    "linkedin.com", "facebook.com", "fb.com", "instagram.com", "twitter.com", "x.com", "youtube.com",
+    "tiktok.com", "pinterest.com", "threads.net", "m.me", "wa.me", "snapchat.com", "reddit.com",
+    "tumblr.com", "discord.gg", "discord.com", "t.me", "telegram.me", "telegram.org", "whatsapp.com",
+    "wa.link", "twitch.tv", "vimeo.com", "dailymotion.com", "flickr.com", "behance.net", "dribbble.com",
+    "patreon.com", "onlyfans.com", "cash.app", "venmo.com", "paypal.me", "gofundme.com",
+    "kickstarter.com", "eventbrite.com", "meetup.com", "quora.com", "medium.com", "substack.com",
+    "mastodon.social", "bsky.app", "vk.com", "weibo.com", "line.me", "kakao.com", "clubhouse.com",
+    "tumblr.co", "youtube.be", "fb.watch",
 }
 
 
