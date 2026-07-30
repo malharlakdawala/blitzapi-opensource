@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import get_settings
-from .enrich import company_slug, is_free_mail, root_label
+from .enrich import company_slug, is_free_mail, is_non_company_domain, root_label
 from .models import COUNTRIES
 
 # ISO-2 -> display name, so Location reads "United Kingdom", never "GB" (Brent: Location is the
@@ -138,19 +138,31 @@ def _email_audit_cols(lead: dict) -> dict:
         return {"Name-Email Match": name_status, "Company-Domain Match": "NO_DATA",
                 "Company-Name Match": "NO_DATA", "Email Confidence": "Low — personal domain",
                 "Quality Alert": "Free/personal email domain", "Quality Alert Count": 1}
+    site = lead.get("website") or lead.get("company_website") or ""
+    edom_junk = is_non_company_domain(edom)
+    site_junk = is_non_company_domain(site)
     eroot = root_label(edom)
-    webroot = root_label(lead.get("website") or "")
+    webroot = root_label(site) if (site and not site_junk) else ""   # a junk website can't corroborate
     compslug = company_slug(lead.get("company_clean") or lead.get("company") or "")
-    dom_ok = bool(webroot and eroot and (webroot == eroot or webroot in eroot or eroot in webroot))
-    name_ok = bool(compslug and eroot and (compslug == eroot or compslug in eroot or eroot in compslug))
+    # A junk email domain is never a real company-domain match, even if the (junk) website equals it.
+    dom_ok = (not edom_junk) and bool(webroot and eroot and (webroot == eroot or webroot in eroot or eroot in webroot))
+    name_ok = (not edom_junk) and bool(compslug and eroot and (compslug == eroot or compslug in eroot or eroot in compslug))
     alerts = []
     if lead.get("duplicate_email"):
         alerts.append("Duplicate email — same address on another lead (likely a duplicate profile)")
+    # Junk domain: email OR website is a social / link-in-bio / shortener page, not a real company
+    # site (Brent: chris@linkedin.com). Flagged even if it slipped past the routing guard.
+    if edom_junk or site_junk:
+        alerts.append("Non-company domain (social / link-in-bio / shortener) — not a real company site")
+    # Three-way check: the email must line up with the website OR the company name; if it matches
+    # NEITHER, flag it (Brent: company name, website domain and email domain should reasonably agree).
     if not dom_ok and not name_ok:
-        alerts.append(f'Email domain "{edom}" does not match website/company')
+        alerts.append(f'Email domain "{edom}" does not match website or company name')
     # A GUESSED address whose domain isn't the company's is the exact case Brent flagged (a guess
     # landing on a shared catch-all like uk.com that verifies "ok" but isn't really the company).
-    if guessed and not dom_ok:
+    if edom_junk:
+        confidence = "Low — non-company domain"
+    elif guessed and not dom_ok:
         alerts.append("Guessed email on a domain that isn't the company's — verify before use")
         confidence = "Low — guessed, domain mismatch"
     elif guessed:

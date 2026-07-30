@@ -25,6 +25,37 @@ FREE_MAIL = {
     "qq.com", "163.com", "126.com", "naver.com",
 }
 
+# Domains that are NEVER a real company website: URL shorteners, link-in-bio pages, and social
+# platforms. A lead whose "website" is one of these has no real domain to source/verify an email
+# against — and synthesizing e.g. chris@linkedin.com produces a mailbox MillionVerifier confirms as
+# "ok" but that obviously isn't the person's work email (Brent's deep-dive). Extendable list.
+NON_COMPANY_DOMAINS = {
+    # URL shorteners
+    "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "buff.ly", "is.gd", "rebrand.ly", "rb.gy",
+    "cutt.ly", "shorturl.at", "s.id", "tiny.cc", "v.gd", "x.co", "soo.gd", "lnk.to", "po.st", "qr.ae",
+    "adf.ly", "bl.ink", "short.io", "tly.so", "tr.im", "clck.ru", "shrtco.de", "tiny.pl",
+    # link-in-bio pages
+    "linktr.ee", "linkin.bio", "beacons.ai", "campsite.bio", "lnk.bio", "milkshake.app", "shor.by",
+    "taplink.cc", "solo.to", "bio.link", "carrd.co", "tap.bio", "znk.io", "koji.to", "flowcode.com",
+    "withkoji.com", "bio.site", "allmylinks.com", "linkpop.com", "stan.store",
+    # social platforms
+    "linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com",
+    "tiktok.com", "pinterest.com", "threads.net", "m.me", "wa.me",
+}
+
+
+def is_non_company_domain(domain_or_url: str) -> bool:
+    """True if a domain/URL is a shortener, link-in-bio, or social platform (not a real company site).
+    Matches subdomains too (m.linkedin.com, careers.linktr.ee) via the registrable last-two labels."""
+    d = normalize_domain(domain_or_url)
+    if not d:
+        return False
+    if d in NON_COMPANY_DOMAINS:
+        return True
+    parts = d.split(".")
+    return len(parts) >= 2 and ".".join(parts[-2:]) in NON_COMPANY_DOMAINS
+
+
 _CC_SLD = {"co.uk", "com.au", "co.nz", "co.za", "com.br", "co.in", "co.jp", "com.mx", "com.sg"}
 _ENT_SUFFIX = re.compile(
     r"\b(gmbh|bv|b\.v\.|nv|n\.v\.|llc|ltd|limited|inc|corp|corporation|co|company|ag|sa|s\.a\.|"
@@ -74,10 +105,15 @@ def domain_match(email: str, company_name: str = "", website: str = "") -> str:
         return "no"
     if is_free_mail(email):
         return "no"
-    email_root = root_label(email.split("@", 1)[1])
+    email_dom = email.split("@", 1)[1]
+    if is_non_company_domain(email_dom):     # e.g. chris@linkedin.com is never a real company match
+        return "no"
+    email_root = root_label(email_dom)
     if not email_root:
         return "no"
-    web_root = root_label(website) if website else ""
+    # A junk "website" (linkedin.com, linktr.ee…) can't corroborate a match — ignore it, so a
+    # linkedin.com email doesn't "match" a linkedin.com website and sneak through as sendable.
+    web_root = root_label(website) if (website and not is_non_company_domain(website)) else ""
     if web_root and (web_root == email_root or web_root in email_root or email_root in web_root):
         return "yes"
     slug = company_slug(company_name)
@@ -122,8 +158,8 @@ def pattern_candidates(first_name: str, last_name: str, domain: str) -> list[str
     email-recovery waterfall): first.last, first, flast, f.last, firstlast, last.first @ domain.
     Skips free-mail / invalid domains. Order = confidence (best first)."""
     dom = normalize_domain(domain)
-    if not dom or "." not in dom or dom in FREE_MAIL:
-        return []
+    if not dom or "." not in dom or dom in FREE_MAIL or is_non_company_domain(dom):
+        return []   # junk "website" (linkedin.com, linktr.ee, bit.ly…) -> no real domain to guess on
     f = re.sub(r"[^a-z0-9]", "", _ascii(first_name))
     l = re.sub(r"[^a-z0-9]", "", _ascii(last_name))
     if not f or not l:

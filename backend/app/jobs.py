@@ -27,8 +27,8 @@ from .blocklist import BlocklistFilter
 from .clients import DncFilter, load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
 from .currentrole import title_match_label
-from .enrich import (derive_website, domain_match, is_free_mail, name_match, pattern_candidates,
-                     sendable, should_verify)
+from .enrich import (derive_website, domain_match, is_free_mail, is_non_company_domain, name_match,
+                     pattern_candidates, sendable, should_verify)
 from .icp import IcpStatus, deterministic_title_match, is_non_commercial_entity, normalize_title, score
 from .llm import LLMClient, LLMUnavailable
 from .millionverifier import MillionVerifier
@@ -678,6 +678,24 @@ class JobManager:
                     lead["sendable"] = False
                     lead["blitz_email_status"] = "dnc_removed"
                     meta["filtered"]["blocked_email"] += 1
+
+        # 3e) junk-website guard (Brent deep-dive): a "website" that's a link-in-bio / URL shortener /
+        # social page isn't a real company site, so its email isn't a deliverable company inbox
+        # (chris@linkedin.com verifies "ok" but is bogus). Route these to Manual_Review instead of
+        # letting them pass as normal — covers both the with-email and the no-email (linktr.ee) cases.
+        for lead in deliverable:
+            site = lead.get("website") or lead.get("company_website") or ""
+            edom = (lead.get("email") or "").split("@", 1)[1] if "@" in (lead.get("email") or "") else ""
+            bad = (is_non_company_domain(site) or is_non_company_domain(lead.get("company_domain") or "")
+                   or is_non_company_domain(edom))
+            if bad and not lead.get("_manual"):
+                lead["_passed"] = False
+                lead["_manual"] = True
+                lead["sendable"] = False
+                lead["junk_website"] = True
+                lead["icp_status"] = "manual_review"
+                lead["icp_check"] = ("MANUAL_REVIEW: website/email domain is a link-in-bio, URL "
+                                     f"shortener, or social page ('{site or edom}'), not a real company site — verify")
 
         # 4) post-fetch filters (exact headcount only) — Manual_Review exempt.
         # Cities and keyword-exclude are LIVE Blitz filters (people.location.city /
