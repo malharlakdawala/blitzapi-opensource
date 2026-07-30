@@ -65,6 +65,20 @@ export default function App() {
   const [dncOpen, setDncOpen] = useState(false);
   const [dnc, setDnc] = useState({ emails: [], domains: [] });
   const [dncInput, setDncInput] = useState("");
+  const [manageOpen, setManageOpen] = useState(false);
+  const [newClientName, setNewClientName] = useState("");
+  const addClientInline = () => run("client", async () => {
+    const n = newClientName.trim();
+    if (!n) return;
+    await api.createClient(n); await loadClients(); setNewClientName("");
+    toast(`Client "${n}" added`, "success");
+  });
+  const deleteClientFn = (name) => run("client", async () => {
+    if (!window.confirm(`Remove client "${name}"? Its do-not-contact list is deleted too. (Used-lead history is kept.)`)) return;
+    await api.deleteClient(name); await loadClients();
+    if (client === name) setClient("");
+    toast(`Client "${name}" removed`, "info");
+  });
   const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
   const newClient = () => run("client", async () => {
     const name = window.prompt("New client name (used for DNC + used-lead memory):");
@@ -416,6 +430,7 @@ export default function App() {
               <option value="__new">＋ New client…</option>
             </select>
             <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
+            <button className="ghost sm" onClick={() => setManageOpen(true)} title="Add / remove clients">⚙ Clients</button>
             {clientHint && <div className="field-hint">{clientHint}</div>}
           </span>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
@@ -893,6 +908,36 @@ export default function App() {
             </div>
             {(dnc.emails.length + dnc.domains.length) > 0 && (
               <button className="ghost sm" style={{ marginTop: 10 }} onClick={clearDnc}>Clear entire list</button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {manageOpen && (
+        <div className="modal-back" onClick={() => setManageOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-hd">
+              <b>⚙ Manage clients</b>
+              <button className="ghost sm" onClick={() => setManageOpen(false)}>Close ✕</button>
+            </div>
+            <p className="muted">Each client keeps its own do-not-contact list and used-lead memory. Removing a client deletes its DNC list (used-lead history is kept).</p>
+            <label>Add a client</label>
+            <div className="row">
+              <input placeholder="e.g. Sales Boutique" value={newClientName}
+                onChange={(e) => setNewClientName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") addClientInline(); }} style={{ flex: 1 }} />
+              <button className="primary" disabled={busy === "client" || !newClientName.trim()} onClick={addClientInline}>Add</button>
+            </div>
+            <div className="grouphdr" style={{ marginTop: 16 }}>Current clients ({clients.length})</div>
+            {clients.length === 0 ? <div className="muted">No clients yet.</div> : (
+              <div className="client-list">
+                {clients.map((c) => (
+                  <div key={c} className="client-row">
+                    <span>{c}{client === c && <span className="hint"> · active</span>}</span>
+                    <button className="ghost sm" disabled={busy === "client"} onClick={() => deleteClientFn(c)} title="Remove client">🗑 Remove</button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>

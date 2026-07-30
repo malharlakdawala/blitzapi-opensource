@@ -313,6 +313,13 @@ class GoogleSheetsOutput:
             self.sh = self.gc.open_by_key(spreadsheet_id)
             if not resume:              # fresh run wipes the previous run; a RESUME keeps rows already delivered
                 self._reset_run_tabs()
+                # Rename the sheet to the campaign so downloads from Google Sheets aren't all called
+                # "ICP Prospector Output" (Brent). Renaming an existing sheet needs no Drive quota.
+                if title:
+                    try:
+                        self.sh.update_title(f"ICP Prospector — {title}"[:100])
+                    except Exception:  # noqa: BLE001 — non-fatal (permissions / API blip)
+                        pass
         else:
             # A service account has NO Drive storage, so gc.create() fails with a quota error. Require a
             # user-owned sheet shared with the SA instead (set GOOGLE_SHEET_ID).

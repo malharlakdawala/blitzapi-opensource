@@ -125,6 +125,9 @@ header { display: flex; align-items: center; justify-content: space-between; pad
   background: var(--field); color: var(--text); font-size: 13px; font-family: inherit; }
 .dnc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
 .dnc-row { font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--border); color: #475467; }
+.client-list { margin-top: 6px; max-height: 320px; overflow-y: auto; }
+.client-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); }
 
 .body { display: flex; flex: 1; min-height: 0; }
 

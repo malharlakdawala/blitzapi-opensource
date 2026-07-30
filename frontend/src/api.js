@@ -37,6 +37,7 @@ export const api = {
   resolveDomains: (domains) => req("/api/domains/resolve", "POST", { domains }),
   clients: () => req("/api/clients"),
   createClient: (name) => req("/api/clients", "POST", { name }),
+  deleteClient: (name) => req(`/api/clients/${encodeURIComponent(name)}`, "DELETE"),
   getDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`),
   addDnc: (c, entries) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "POST", { entries }),
   clearDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "DELETE"),
