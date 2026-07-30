@@ -49,7 +49,7 @@ CANONICAL_HEADER = [
     "Original CN", "Company Name", "Website",
     "Person City", "Person Country", "Location", "Company HQ City", "Company HQ Country",
     "Original Industry", "Industry", "# of Employees", "Website Traffic Tier",
-    "Target Industry", "Force-Fit Industry",
+    "Target Industry", "Force-Fit Industry", "Industry Sub-Category",
     "Email", "Sendable", "Email Confidence", "Verification Status", "Verification Quality", "Email Source",
     "Person Linkedin Url", "Company Linkedin Url",
     "Company Description", "Company Keywords",
@@ -198,6 +198,7 @@ def lead_to_row(lead: dict) -> dict:
         "Website Traffic Tier": lead.get("web_traffic_tier"),
         "Target Industry": lead.get("target_industry"),
         "Force-Fit Industry": lead.get("force_fit_industry"),
+        "Industry Sub-Category": lead.get("industry_sub"),
         "Email": lead.get("email"),
         "Sendable": lead.get("sendable"),
         "Verification Status": lead.get("verification_status"),      # MV verdict: ok / catch_all / invalid / …

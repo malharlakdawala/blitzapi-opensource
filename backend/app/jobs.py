@@ -34,6 +34,7 @@ from .llm import LLMClient, LLMUnavailable
 from .millionverifier import MillionVerifier
 from .models import RunConfig
 from .sheets import lead_to_row, make_output
+from . import subindustry
 
 JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -898,13 +899,17 @@ class JobManager:
                 f"company={l.get('company','')}; industry={l.get('industry','')}; "
                 f"about={(l.get('description') or '')[:180]}"
                 for j, l in enumerate(chunk))
+            # Sub-industry options for the broad buckets present in this batch (Construction /
+            # Manufacturing / Wholesale) so those leads get a specific category, not Fallback.
+            sub_block = subindustry.prompt_block([l.get("industry", "") for l in chunk])
             user = (
-                ff_line + "For each numbered B2B lead return normalized fields.\n" + listing + "\n\n"
+                ff_line + "For each numbered B2B lead return normalized fields.\n" + listing + "\n" + sub_block + "\n"
                 'Return {"results":[{"i":0,"gender":"male|female|unknown","title_clean":"short canonical title",'
                 '"title_plural":"lowercase plural of the title","b2b_b2c":"B2B|B2C|unknown",'
                 '"department":"e.g. Finance / Marketing / Operations","industry":"clean industry label",'
                 '"physical_stores":"yes|no|unknown",'
                 + ('"force_fit":"one of the force-fit industries or Fallback",' if ff else '')
+                + ('"sub_industry":"the best-fitting sub-category (only for Construction/Manufacturing/Wholesale)",' if sub_block else '')
                 + '"icebreaker":"one friendly, specific sentence referencing their company (no greeting)"}]}'
             )
             try:
@@ -931,14 +936,22 @@ class JobManager:
                 if ff and obj.get("force_fit"):
                     l["force_fit_industry"] = obj["force_fit"]
                     l["target_industry"] = obj["force_fit"]
+                # Validate the sub-category against the lead's own broad bucket (guard against the
+                # LLM inventing one or cross-assigning), then store it.
+                sub = (obj.get("sub_industry") or "").strip()
+                if sub and sub in subindustry.sub_options(l.get("industry", "")):
+                    l["industry_sub"] = sub
 
         await asyncio.gather(*(do(c) for c in chunks))
-        # Force-fit is optional: any lead without a classification (no force-fit list, or the LLM
-        # didn't assign one) falls back to "Fallback" — mirrors the n8n Build Force-Fit default.
+        # Force-fit is optional. Any lead the force-fit list didn't classify would be "Fallback" —
+        # but if it's one of the broad buckets and we resolved a sub-category, use THAT as the Target
+        # Industry instead of Fallback (Brent: cut the Construction/Manufacturing/Wholesale overflow).
         for l in leads:
             if not l.get("force_fit_industry"):
                 l["force_fit_industry"] = "Fallback"
                 l["target_industry"] = "Fallback"
+            if (l.get("target_industry") or "Fallback") == "Fallback" and l.get("industry_sub"):
+                l["target_industry"] = l["industry_sub"]
 
     def _apply_social_proof(self, cfg: RunConfig, leads: list[dict]) -> None:
         smap = {k.lower(): v for k, v in (cfg.social_proof_map or {}).items()}
