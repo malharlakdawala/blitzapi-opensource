@@ -71,8 +71,8 @@ def preview_tab(tab: str, sheet_id: str | None = None) -> dict:
         return {"ok": False, "count": 0, "emails": 0, "sample": [],
                 "error": f'Tab "{tab}" not found. Tabs in this sheet: {", ".join(avail[:20]) or "(none)"}'}
     bl = load_blocklist([tab], sheet_id)
-    doms = sorted(bl["domains"])
-    return {"ok": True, "count": len(doms), "emails": len(bl["emails"]), "sample": doms[:5], "error": ""}
+    return {"ok": True, "count": len(bl["domains"]), "emails": len(bl["emails"]),
+            "sample": bl["ordered"][:5], "error": ""}
 
 
 # Real sheet layout (verified against "Global Blocklist Per Client", 2026-07):
@@ -97,15 +97,35 @@ def _row_domains(row: list[str]) -> set[str]:
     return {d for d in out if d and "." in d}
 
 
+def _row_primary_domain(row: list[str]) -> str:
+    """The single most human-recognizable domain for a row — the Clean Domain (col C) if present,
+    else col A's domain. Used only for the ordered preview so it matches the sheet's top rows."""
+    c = row[_DOMAIN_COLS[0]].strip() if len(row) > _DOMAIN_COLS[0] else ""   # col C = Clean Domain
+    if c:
+        d = normalize_domain(c)
+        if d and "." in d:
+            return d
+    a = row[_A].strip() if len(row) > _A else ""
+    if a:
+        d = normalize_domain(a.split("@", 1)[1] if "@" in a else a)
+        if d and "." in d:
+            return d
+    return ""
+
+
 def load_blocklist(tabs: list[str], sheet_id: str | None = None) -> dict:
-    """One pass over the selected tabs -> {'domains': set, 'emails': set}. Rows with Block Level (col H)
-    == 'email' contribute the specific address (col A) to `emails` (enforced post-enrichment); all other
-    rows contribute their domain(s) from cols C–G. Reads each tab once."""
+    """One pass over the selected tabs -> {'domains': set, 'emails': set, 'ordered': list}. Rows with
+    Block Level (col H) == 'email' contribute the specific address (col A) to `emails` (enforced
+    post-enrichment); all other rows contribute their domain(s) from cols C–G. `ordered` holds the first
+    domain-level entries in SHEET ROW ORDER (deduped) so a preview matches the top of the tab. Reads
+    each tab once."""
     sh = _open_sheet(sheet_id)
     domains: set[str] = set()
     emails: set[str] = set()
+    ordered: list[str] = []                           # domain-level rows, in sheet order, deduped
+    _ordered_seen: set[str] = set()
     if sh is None or not tabs:
-        return {"domains": domains, "emails": emails}
+        return {"domains": domains, "emails": emails, "ordered": ordered}
     for tab in tabs:
         try:
             rows = sh.worksheet(tab).get_all_values()
@@ -119,7 +139,11 @@ def load_blocklist(tabs: list[str], sheet_id: str | None = None) -> dict:
                     emails.add(a)
             else:                                     # 'domain' or blank -> domain-level
                 domains |= _row_domains(row)
-    return {"domains": domains, "emails": emails}
+                if len(ordered) < 12:                 # only need enough for a small preview
+                    p = _row_primary_domain(row)
+                    if p and p not in _ordered_seen:
+                        _ordered_seen.add(p); ordered.append(p)
+    return {"domains": domains, "emails": emails, "ordered": ordered}
 
 
 def load_blocked_domains(tabs: list[str], sheet_id: str | None = None) -> set[str]:
