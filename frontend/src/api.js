@@ -10,6 +10,7 @@ async function req(path, method = "GET", body) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
+    credentials: "include", // send/receive the session cookie even when BASE is cross-origin
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -54,6 +55,19 @@ export const api = {
   lookup: (kind, params) => req(`/api/lookups/${kind}`, "POST", { params }),
   estimateTitleMatch: (filters) => req("/api/estimate/title-match", "POST", filters),
   estimateTenure: (filters, days = 365) => req(`/api/estimate/tenure?tenure_max_days=${days}`, "POST", filters),
+  // ---- auth ----
+  bootstrapNeeded: () => req("/api/auth/bootstrap-needed"),
+  bootstrap: (username, password) => req("/api/auth/bootstrap", "POST", { username, password }),
+  login: (username, password) => req("/api/auth/login", "POST", { username, password }),
+  logout: () => req("/api/auth/logout", "POST"),
+  me: () => req("/api/auth/me"),
+  // ---- admin: user management ----
+  listUsers: () => req("/api/users"),
+  createUser: (username, password, role = "member") => req("/api/users", "POST", { username, password, role }),
+  deactivateUser: (id) => req(`/api/users/${id}/deactivate`, "POST"),
+  activateUser: (id) => req(`/api/users/${id}/activate`, "POST"),
+  resetUserPassword: (id, password) => req(`/api/users/${id}/reset-password`, "POST", { password }),
+  setUserRole: (id, role) => req(`/api/users/${id}/role`, "POST", { role }),
 };
 
 // Trigger a browser download from a blob. The anchor MUST be in the DOM before .click() (Firefox +
@@ -72,7 +86,7 @@ function saveBlob(blob, filename) {
 export async function download(path, { body, filename = "export" } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (KEY) headers["X-API-Key"] = KEY;
-  const res = await fetch(`${BASE}${path}`, { method: "POST", headers, body: JSON.stringify(body || {}) });
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers, credentials: "include", body: JSON.stringify(body || {}) });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
   saveBlob(await res.blob(), filename);
 }
@@ -81,7 +95,7 @@ export async function download(path, { body, filename = "export" } = {}) {
 export async function downloadGet(path, filename = "download") {
   const headers = {};
   if (KEY) headers["X-API-Key"] = KEY;
-  const res = await fetch(`${BASE}${path}`, { headers });
+  const res = await fetch(`${BASE}${path}`, { headers, credentials: "include" });
   if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
   saveBlob(await res.blob(), filename);
 }

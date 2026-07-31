@@ -26,6 +26,24 @@ class Preset(Base):
     updated_at = Column(Float, default=time.time)
 
 
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(120), unique=True, index=True, nullable=False)
+    password_hash = Column(String(200), nullable=False)
+    role = Column(String(20), default="member")  # "admin" | "member"
+    active = Column(Integer, default=1)  # bool as int for cross-DB (SQLite/Postgres) simplicity
+    created_at = Column(Float, default=time.time)
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+    token = Column(String(64), primary_key=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    created_at = Column(Float, default=time.time)
+    expires_at = Column(Float, nullable=False)
+
+
 class UsedLead(Base):
     __tablename__ = "used_leads"
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -133,6 +151,94 @@ def preset_save(name: str, filters: dict) -> None:
 def preset_delete(name: str) -> bool:
     with session() as s:
         row = s.get(Preset, name)
+        if not row:
+            return False
+        s.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------- users & sessions
+def users_count() -> int:
+    with session() as s:
+        return len(s.execute(select(User.id)).all())
+
+
+def user_create(username: str, password_hash: str, role: str = "member") -> dict:
+    with session() as s:
+        row = User(username=username, password_hash=password_hash, role=role, active=1)
+        s.add(row)
+        s.flush()
+        return {"id": row.id, "username": row.username, "role": row.role, "active": bool(row.active)}
+
+
+def user_get_by_username(username: str) -> Optional[dict]:
+    with session() as s:
+        row = s.execute(select(User).where(User.username == username)).scalars().first()
+        if not row:
+            return None
+        return {"id": row.id, "username": row.username, "password_hash": row.password_hash,
+                "role": row.role, "active": bool(row.active)}
+
+
+def user_get(user_id: int) -> Optional[dict]:
+    with session() as s:
+        row = s.get(User, user_id)
+        if not row:
+            return None
+        return {"id": row.id, "username": row.username, "password_hash": row.password_hash,
+                "role": row.role, "active": bool(row.active)}
+
+
+def user_list() -> list[dict]:
+    with session() as s:
+        rows = s.execute(select(User).order_by(User.created_at.asc())).scalars().all()
+        return [{"id": r.id, "username": r.username, "role": r.role, "active": bool(r.active),
+                 "created_at": r.created_at} for r in rows]
+
+
+def user_set_active(user_id: int, active: bool) -> bool:
+    with session() as s:
+        row = s.get(User, user_id)
+        if not row:
+            return False
+        row.active = 1 if active else 0
+        return True
+
+
+def user_set_role(user_id: int, role: str) -> bool:
+    with session() as s:
+        row = s.get(User, user_id)
+        if not row:
+            return False
+        row.role = role
+        return True
+
+
+def user_set_password_hash(user_id: int, password_hash: str) -> bool:
+    with session() as s:
+        row = s.get(User, user_id)
+        if not row:
+            return False
+        row.password_hash = password_hash
+        return True
+
+
+def session_create(token: str, user_id: int, expires_at: float) -> None:
+    with session() as s:
+        s.add(Session(token=token, user_id=user_id, created_at=time.time(), expires_at=expires_at))
+
+
+def session_get(token: str) -> Optional[dict]:
+    with session() as s:
+        row = s.get(Session, token)
+        if not row:
+            return None
+        return {"token": row.token, "user_id": row.user_id, "expires_at": row.expires_at}
+
+
+def session_delete(token: str) -> bool:
+    with session() as s:
+        row = s.get(Session, token)
         if not row:
             return False
         s.delete(row)

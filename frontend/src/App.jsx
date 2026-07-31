@@ -48,7 +48,7 @@ const empty = {
   domains: [], company_urls: [], only_current_role: true,
 };
 
-export default function App() {
+export default function App({ user, onLogout, onOpenAdmin }) {
   // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (a refresh to
   // clear the domain boxes would otherwise lose everything). Merged over `empty` so new fields default.
   const [f, setF] = useState(() => {
@@ -478,6 +478,10 @@ export default function App() {
           </span>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           <CreditsBadge />
+          {user?.role === "admin" && (
+            <button className="ghost sm" onClick={onOpenAdmin} title="Manage user accounts">👤 Admin</button>
+          )}
+          <button className="ghost sm" onClick={onLogout} title={`Log out (${user?.username})`}>Log out</button>
         </div>
       </header>
 

@@ -1,13 +1,14 @@
 """FastAPI app — ICP Prospector backend."""
 from __future__ import annotations
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
+from .auth import get_current_user
 from .config import get_settings
-from .routers import (account, companies, domains, estimate, export, jobs, lookups, meta,
-                      presets, search, staff, suppression, waterfall)
+from .routers import (account, auth, companies, domains, estimate, export, jobs, lookups, meta,
+                      presets, search, staff, suppression, users, waterfall)
 
 settings = get_settings()
 
@@ -77,16 +78,22 @@ async def health() -> dict:
     }
 
 
-app.include_router(meta.router)
-app.include_router(search.router)
-app.include_router(jobs.router)
-app.include_router(presets.router)
-app.include_router(suppression.router)
-app.include_router(domains.router)
-app.include_router(companies.router)
-app.include_router(staff.router)
-app.include_router(waterfall.router)
-app.include_router(lookups.router)
-app.include_router(account.router)
-app.include_router(estimate.router)
-app.include_router(export.router)
+# auth.py is deliberately NOT gated behind get_current_user — you can't require a session to get one.
+app.include_router(auth.router)
+
+_authed = [Depends(get_current_user)]
+app.include_router(meta.router, dependencies=_authed)
+app.include_router(search.router, dependencies=_authed)
+app.include_router(jobs.router, dependencies=_authed)
+app.include_router(presets.router, dependencies=_authed)
+app.include_router(suppression.router, dependencies=_authed)
+app.include_router(domains.router, dependencies=_authed)
+app.include_router(companies.router, dependencies=_authed)
+app.include_router(staff.router, dependencies=_authed)
+app.include_router(waterfall.router, dependencies=_authed)
+app.include_router(lookups.router, dependencies=_authed)
+app.include_router(account.router, dependencies=_authed)
+app.include_router(estimate.router, dependencies=_authed)
+app.include_router(export.router, dependencies=_authed)
+# users.py already requires require_admin (a superset of get_current_user) on every route.
+app.include_router(users.router)
