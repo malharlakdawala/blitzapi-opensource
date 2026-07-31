@@ -4,6 +4,7 @@ import { toast, Toaster, cleanErr } from "./toast.jsx";
 import App from "./App.jsx";
 import AdminPanel from "./AdminPanel.jsx";
 import Settings from "./Settings.jsx";
+import { useTheme, ThemeToggle } from "./theme.jsx";
 
 function LoginCard({ mode, onSubmit, busy, error }) {
   const [username, setUsername] = useState("");
@@ -43,6 +44,7 @@ export default function AuthGate() {
   const [error, setError] = useState("");
   const [adminOpen, setAdminOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [theme, setTheme] = useTheme();
 
   useEffect(() => {
     (async () => {
@@ -95,6 +97,7 @@ export default function AuthGate() {
     return (
       <div className="auth-screen">
         <Toaster />
+        <div className="auth-topbar"><ThemeToggle theme={theme} setTheme={setTheme} /></div>
         <LoginCard mode={status} onSubmit={submit} busy={busy} error={error} />
       </div>
     );
@@ -102,7 +105,8 @@ export default function AuthGate() {
 
   return (
     <>
-      <App user={user} onLogout={logout} onOpenAdmin={() => setAdminOpen(true)} onOpenSettings={() => setSettingsOpen(true)} />
+      <App user={user} onLogout={logout} onOpenAdmin={() => setAdminOpen(true)} onOpenSettings={() => setSettingsOpen(true)}
+        theme={theme} setTheme={setTheme} />
       {adminOpen && <AdminPanel onClose={() => setAdminOpen(false)} />}
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
     </>

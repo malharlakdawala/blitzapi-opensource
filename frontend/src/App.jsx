@@ -4,6 +4,7 @@ import { toast, Toaster, cleanErr } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import Sec from "./Sec.jsx";
 import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview, RunLeadsTable } from "./modes.jsx";
+import { ThemeToggle } from "./theme.jsx";
 
 const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -48,7 +49,7 @@ const empty = {
   domains: [], company_urls: [], only_current_role: true,
 };
 
-export default function App({ user, onLogout, onOpenAdmin, onOpenSettings }) {
+export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme, setTheme }) {
   // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (a refresh to
   // clear the domain boxes would otherwise lose everything). Merged over `empty` so new fields default.
   const [f, setF] = useState(() => {
@@ -382,11 +383,12 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings }) {
     <div className="app">
       <Toaster />
       <header>
-        <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
+        <div className="brand">⚡ BlitzProspector</div>
         <div className="topfields">
           <button className="ghost sm" onClick={openDnc} title="Manage the shared do-not-contact list">🚫 Suppression list</button>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           <CreditsBadge />
+          <ThemeToggle theme={theme} setTheme={setTheme} />
           {user?.role === "admin" && (
             <button className="ghost sm" onClick={onOpenSettings} title="Configure Blitz API key, email verifier, Google Sheets">⚙ Settings</button>
           )}
@@ -682,7 +684,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings }) {
             )}
           </div>
 
-          {waking && <div className="err" style={{ background: "#fff5e0", color: "#b8860b" }}>⏳ Connecting to the backend…</div>}
+          {waking && <div className="err banner-amber">⏳ Connecting to the backend…</div>}
           {err && <div className="err">{err}</div>}
 
           {job && (
@@ -705,7 +707,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings }) {
                 (job.stop_reason || job.summary?.["stop_reason"]) === "pool_exhausted" ? (
                   <div className="okmsg">🟢 Pool exhausted — the search returned every matching person ({(job.collected ?? 0).toLocaleString()} fetched); <b>{job.delivered ?? 0}</b> were verified-sendable. Widen the filters for more.</div>
                 ) : (
-                  <div className="okmsg" style={{ background: "rgba(59,130,246,.1)", color: "#9dc0ff", borderColor: "rgba(59,130,246,.3)" }}>
+                  <div className="okmsg banner-info">
                     ℹ Reached the fetch cap — pulled <b>{(job.collected ?? 0).toLocaleString()}</b> raw at a {job.collected ? Math.round(((job.delivered || 0) / job.collected) * 100) : 0}% verified-sendable rate, so it delivered <b>{job.delivered ?? 0}</b> of {job.goal}. Far more match these filters — raise the <b>Leads</b> target (it fetches several× to hit sendable goals) or widen filters to lift the yield.
                   </div>
                 )

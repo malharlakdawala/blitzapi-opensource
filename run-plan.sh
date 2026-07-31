@@ -76,7 +76,15 @@ GOALS[3]="Phase 3 of $PLAN is complete: every Phase 3 checkbox ticked; backend/a
 
 GOALS[4]="Phase 4 of $PLAN is complete: every Phase 4 checkbox ticked; the Settings table and admin-only /api/settings endpoint exist with env vars taking precedence over DB values; GET /api/jobs/{id}/leads is implemented and wired into the Pulls tab; the Manage-clients modal and header client dropdown are gone; and you have pasted verbatim (a) \`$TEST_CMD\` with 0 failed, (b) \`$BUILD_CMD\` completing with no errors, and (c) \`grep -rin 'client' frontend/src/App.jsx\` with a line-by-line note on each remaining hit confirming it is not the deleted agency client dimension."
 
-GOALS[5]="Phase 5 of $PLAN is complete: every Phase 5 checkbox ticked; styles.css defines a coherent token set for color, spacing and typography; a working light/dark theme toggle exists and is applied across the search, results, job-status, login, settings and admin screens; the credits indicator reads from the existing blitz.py remaining-credits endpoint; and you have pasted verbatim \`$BUILD_CMD\` with no errors and \`$TEST_CMD\` with 0 failed."
+GOALS[5]="Phase 5 of $PLAN is complete: every Phase 5 checkbox ticked; styles.css defines a coherent token set for color, spacing and typography; a working light/dark theme toggle exists and is applied across the search, results, job-status, login, settings and admin screens; the credits indicator reads from the existing blitz.py remaining-credits endpoint; and you have pasted verbatim \`$BUILD_CMD\` with no errors and \`$TEST_CMD\` with 0 failed.
+
+Most of this phase already landed in a previous run. Read the **[audit 2026-08-01]** note in the plan file first -- it records exactly what was verified good (theme toggle, modal theming, credits badge, docs link) and the one thing that failed. Do not redo the working parts.
+
+The outstanding work is the design-system checkbox, which was unticked for cause: roughly 45 hardcoded color literals remain in frontend/src/styles.css outside the :root token blocks -- .badge, .credits, .toast, .conn-card, .pill.*, .warn, .banner-*, .err all use raw rgba(59,130,246,...) / rgba(34,197,94,...) / rgba(240,97,109,...) / rgba(244,183,64,...) tuples, and .stop{background:#e5484d} plus .run.maxpool{background:#6d4bd8} are solid hex with NO dark-theme override at all. Introduce RGB-triplet tokens (e.g. --accent-rgb: 59,130,246) so alpha variants can be written as rgba(var(--accent-rgb), .15), define them under both :root and :root[data-theme=dark], and convert every one of those sites. Then prove it: paste the output of \`grep -nE '#[0-9a-fA-F]{3,8}|rgba?\\(' frontend/src/styles.css\` and account for every remaining hit -- only :root token definitions and rgba(var(--...)) forms are acceptable.
+
+Also delete the dead .clientsel rules from styles.css: Phase 4 removed the client dropdown and no JSX references that class any more. Confirm with a grep over frontend/src/*.jsx.
+
+Re-verify the theme visually after the conversion -- boot the backend and vite, drive both themes with Playwright, and confirm nothing regressed. Clean up any temp database, screenshots and servers when done."
 
 GOALS[6]="Phase 6 of $PLAN is complete: every Phase 6 checkbox ticked; backend/app/export_profiles.py defines column mappings for Instantly, Smartlead and HubSpot; the optional profile= param is wired into routers/export.py and routers/jobs.py; an 'Export for...' dropdown sits beside the existing CSV/XLSX buttons; and you have written NEW tests asserting the exact output column headers for each of the three profiles and pasted verbatim \`$TEST_CMD\` output showing them passing, 0 failed."
 
@@ -123,7 +131,10 @@ CHECKS[4]="- A Settings table and admin-gated /api/settings exist; confirm in co
 - jobs.py no longer surfaces a raw f\"{type(e).__name__}: {e}\" failure string.
 - \`$TEST_CMD\` exits 0 and \`$BUILD_CMD\` completes with no errors. Run both yourself."
 
-CHECKS[5]="- styles.css defines reusable color/spacing/typography tokens rather than scattered literals; spot-check that components consume them.
+CHECKS[5]="- Run \`grep -nE '#[0-9a-fA-F]{3,8}|rgba?\\(' frontend/src/styles.css\` yourself. Every hit must be either a :root/:root[data-theme=dark] token definition or an rgba(var(--...)) form. A raw numeric tuple or bare hex in a normal rule is a FAIL. Pay specific attention to .badge, .credits, .toast, .conn-card, .pill.*, .warn, .banner-*, .err, .stop and .run.maxpool -- these were the documented offenders.
+- .stop and .run.maxpool must have working values in BOTH themes, not just light.
+- The dead .clientsel rules are gone from styles.css.
+- styles.css defines reusable color/spacing/typography tokens rather than scattered literals; spot-check that components consume them.
 - A theme toggle exists and both themes are actually applied to the login, settings and admin screens, not just the main search view.
 - The credits indicator calls the existing remaining-credits endpoint in blitz.py; confirm it is not hardcoded or faked.
 - README.md links the /docs OpenAPI page.
