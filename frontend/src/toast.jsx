@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 // Tiny global toast bus — importable from anywhere (App.jsx `run`, modes.jsx `useRun`, ad-hoc calls).
-// Mirrors Brent's `toast()` UX: transient messages, bottom-right, auto-dismiss, click to dismiss.
+// Transient toast UX: messages, bottom-right, auto-dismiss, click to dismiss.
 const listeners = new Set();
 let seq = 0;
 

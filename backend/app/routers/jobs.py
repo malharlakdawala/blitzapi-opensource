@@ -18,9 +18,8 @@ from ..sheets import CANONICAL_HEADER
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
-# The 7 lead tabs, in workbook order (Run_Status is a funnel, not leads).
-_LEAD_TABS = ["ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
-              "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"]
+# The lead tabs, in workbook order (Run_Status is a funnel, not leads).
+_LEAD_TABS = ["Sendable", "Not_Sendable", "Raw_Leads"]
 
 # Illegal XML control chars that openpyxl rejects (and that corrupt an Excel CSV import). Blitz data
 # occasionally carries them; scrub every exported cell + cap at Excel's 32767 per-cell limit.
@@ -107,7 +106,7 @@ async def job_crumbs(job_id: str, tail: int = 60) -> dict:
 @router.get("/{job_id}/export.xlsx")
 async def export_run_xlsx(job_id: str):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
-    overwritten by later runs. This is the per-run deliverable Tim asked to keep."""
+    overwritten by later runs. This is the durable per-run deliverable."""
     from openpyxl import Workbook
     rows = _load_run_leads(job_id)
     by_tab: dict[str, list[dict]] = {}

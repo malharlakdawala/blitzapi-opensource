@@ -106,7 +106,7 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
     if (!text.trim()) return;
     // ALWAYS commit a paste to chip(s) — a single value or a comma/newline/tab list — so pasting
-    // never just drops raw text into the box (Brent: pasting company names "didn't work").
+    // never just drops raw text into the box (a raw multi-value paste otherwise doesn't parse).
     e.preventDefault();
     addMany(text);
   };

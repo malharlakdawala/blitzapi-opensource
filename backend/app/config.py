@@ -26,22 +26,11 @@ class Settings(BaseSettings):
     blitz_base_url: str = "https://api.blitz-api.ai/v2"
     blitz_reveal_emails: bool = True
 
-    # MillionVerifier
+    # MillionVerifier (optional — email verification degrades to unknown/not-sendable without it)
     mv_api_key: str = ""
     mv_base_url: str = "https://api.millionverifier.com/api/v3/"
 
-    # LLM — Ollama Cloud (ollama.com). Swappable to Claude later via llm_provider.
-    llm_provider: str = "ollama"  # "ollama" | "anthropic"
-    ollama_base_url: str = "https://ollama.com"
-    ollama_api_key: str = ""
-    ollama_model: str = "qwen3.5:cloud"
-    ollama_think: bool = False  # reasoning models return empty content unless think=false
-    ollama_num_ctx: int = 16384
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-haiku-4-5"
-    llm_enabled: bool = True
-
-    # Google Sheets
+    # Google Sheets (optional — degrades to a local .xlsx export without it)
     google_service_account_json: str = "./google_service_account.json"
     google_sheet_id: str = ""
 

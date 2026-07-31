@@ -1,3 +1,3 @@
-"""Sales Boutique ICP Prospector backend."""
+"""ICP Prospector backend."""
 
 __version__ = "0.1.0"

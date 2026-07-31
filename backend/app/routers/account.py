@@ -15,7 +15,7 @@ async def account() -> dict:
             r = await blitz.account_key_info()
         except BlitzError as e:
             return {"plan": "", "credits": None, "max_rps": None, "api_key_ok": False, "error": str(e)}
-    # Blitz returns the plan under active_plans[0].name (Brent's tool reads the same field);
+    # Blitz returns the plan under active_plans[0].name;
     # remaining_credits can be the string "unlimited".
     plans = r.get("active_plans") or []
     plan = ""

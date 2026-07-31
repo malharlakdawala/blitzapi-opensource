@@ -1,4 +1,4 @@
-"""FastAPI app — Sales Boutique ICP Prospector backend."""
+"""FastAPI app — ICP Prospector backend."""
 from __future__ import annotations
 
 from fastapi import FastAPI, Header, HTTPException
@@ -6,8 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .config import get_settings
-from .routers import (account, clients, companies, domains, estimate, export, jobs, lookups, meta,
-                      presets, search, staff, waterfall)
+from .routers import (account, companies, domains, estimate, export, jobs, lookups, meta,
+                      presets, search, staff, suppression, waterfall)
 
 settings = get_settings()
 
@@ -38,7 +38,7 @@ async def _startup() -> None:
     import logging
     from .db import init_db
     from .jobs import manager
-    log = logging.getLogger("icp")
+    log = logging.getLogger("main")
     try:
         init_db()
         # A prior process may have died mid-run (OOM / platform restart / deploy). Relaunch any run
@@ -70,8 +70,6 @@ async def health() -> dict:
         "status": "ok",
         "rss_mb": _rss_mb(),
         "version": __version__,
-        "llm_provider": settings.llm_provider,
-        "llm_model": settings.ollama_model if settings.llm_provider == "ollama" else settings.anthropic_model,
         "blitz_configured": bool(settings.blitz_api_key),
         "mv_configured": bool(settings.mv_api_key),
         "google_sheets": bool(_google_creds_info()) and bool(settings.google_sheet_id),
@@ -83,7 +81,7 @@ app.include_router(meta.router)
 app.include_router(search.router)
 app.include_router(jobs.router)
 app.include_router(presets.router)
-app.include_router(clients.router)
+app.include_router(suppression.router)
 app.include_router(domains.router)
 app.include_router(companies.router)
 app.include_router(staff.router)

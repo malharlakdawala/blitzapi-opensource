@@ -1,10 +1,10 @@
 """Colleague / buyer-persona enrichment.
 
-Ported from n8n Sub-D with the hard-won rules:
+Hard-won rules:
   - Match colleagues by the lead's COMPANY LINKEDIN URL (bare array), NOT fuzzy company-name
     (~0.4% hit) and NOT a C-level job_level filter (crushed yield 25->1).
-  - Selection (Tim's rule): prefer the SAME level as the primary; else one level DOWN in the SAME
-    department; else the commercial dept (sales/marketing/operations). Keep top 1-3.
+  - Selection: prefer the SAME level as the primary; else one level DOWN in the SAME department;
+    else the commercial dept (sales/marketing/operations). Keep top 1-3.
   - Exclude the primary lead and cross-lead duplicates.
   - Enrich each colleague's real email + MillionVerifier-verify; only keep verified/known-good ones.
   - Runs as a SEPARATE throttled pass (don't exhaust the Blitz budget mid-fetch).

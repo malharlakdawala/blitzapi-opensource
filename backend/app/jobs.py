@@ -1,7 +1,7 @@
 """Pull-job engine — memory-safe, resumable, background.
 
 Phases: collect (paginate Blitz, checkpoint raw rows to JSONL) -> process (dedupe, enrich, audit,
-verify, ICP-score, route to tabs) -> colleagues (on passed-with-email) -> write output -> done.
+verify, route to tabs) -> colleagues (on sendable leads) -> write output -> done.
 
 Memory-safety: raw rows are streamed to <job>/raw.jsonl during collect (never a 50k in-RAM list is
 required to persist); processing reads the deduped set in bounded batches. Each phase updates the
@@ -20,22 +20,16 @@ from typing import Optional
 
 from datetime import datetime, timezone
 
-log = logging.getLogger("icp")
+log = logging.getLogger("jobs")
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
-from .blocklist import BlocklistFilter, extract_sheet_id, load_blocklist
-from . import clients as clients_mod
-from .clients import DncFilter, load_used, record_used
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
-from .currentrole import title_match_label
 from .enrich import (derive_website, domain_match, is_free_mail, is_non_company_domain, name_match,
                      pattern_candidates, sendable, should_verify)
-from .icp import IcpStatus, deterministic_title_match, is_non_commercial_entity, normalize_title, score
-from .llm import LLMClient, LLMUnavailable
 from .millionverifier import MillionVerifier
 from .models import RunConfig
 from .sheets import lead_to_row, make_output
-from . import subindustry
+from .suppression import DncFilter, load_used, record_used
 
 JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -55,23 +49,9 @@ RECOVER_CONCURRENCY = 10       # lighter: sequential MV verifies per lead
 _CANCEL: set[str] = set()          # job ids requested to stop; the run loop checks this between chunks
 _HEAVY_LOCK = asyncio.Lock()
 
-_CLASSIFY_SYS = (
-    "You are a strict JSON API for B2B lead classification. Reply ONLY with a JSON object, no prose."
-)
-_NORM_SYS = "You normalize B2B lead fields. Reply ONLY with a JSON object, no prose."
-
-
-def _classify_user(title: str, company: str, target_titles: list[str]) -> str:
-    return (
-        f"Lead title: {title!r}. Company: {company!r}. Target ICP titles: {target_titles}.\n"
-        'Return {"icp_title_match": true|false, "title_clean": "<short canonical title>", '
-        '"industry": "<one industry label>", "gender": "male|female|unknown", '
-        '"b2b_b2c": "B2B|B2C|unknown", "reason": "<one short sentence>"}.'
-    )
-
 
 # Company description: first non-empty of these fields, else specialties, else "industry · size"
-# (ported from n8n Build Company Map so the Company Description column is never blank).
+# (so the Company Description column is never blank).
 _DESC_FIELDS = ("about", "description", "tagline", "summary", "short_description", "long_description")
 _HEADCOUNT_FIELDS = ("employees_on_linkedin", "employee_count", "estimated_num_employees",
                      "num_employees", "headcount", "linkedin_employee_count", "employees_count")
@@ -103,19 +83,9 @@ def _resolve_headcount(ce: dict) -> Optional[int]:
     return None
 
 
-def _icp_summary(f) -> str:
-    """Short human ICP label from structured filters (for the sheet's ICP Prompt when no NL brief)."""
-    parts = []
-    if f.person.titles:
-        parts.append(", ".join(f.person.titles))
-    if f.person.countries:
-        parts.append("in " + ", ".join(f.person.countries))
-    return " ".join(parts)
-
-
 def _name_company_key(r: dict, exp0: dict) -> str:
-    """Dedup key that collapses surname variants: first name + PRIMARY surname segment (before any
-    space/hyphen) + company. 'Hope Kitterman' and 'Hope Kitterman-Sinac' at the same company -> same."""
+    """Dedup key that collapses surname variants: first name + PRIMARY surname segment + company.
+    'Hope Kitterman' and 'Hope Kitterman-Sinac' at the same company -> same key."""
     import re as _re
     fn = _re.sub(r"[^a-z]", "", (r.get("first_name") or "").lower())
     ln = (r.get("last_name") or "").lower().strip()
@@ -351,33 +321,17 @@ class JobManager:
             try:
                 meta["status"] = "running"
                 self._crumb(job_id, "run_start")
-                # reads the blocklist Google Sheet (blocking gspread) -> thread so it can't stall health checks
-                blk = await asyncio.to_thread(BlocklistFilter, cfg.client_blocklists)
-                # Auto-include the client's CONNECTED block-list tab (Brent: connect a client to a
-                # sheet tab once, and every run for that client applies it — no manual tab-picking).
-                # Domain-level rows -> the domain blocklist; email-level rows -> the DNC email set.
-                conn_bl = {"domains": set(), "emails": set()}
-                if cfg.client:
-                    conn = clients_mod.get_blocklist_conn(cfg.client)
-                    if conn.get("tab"):
-                        conn_bl = await asyncio.to_thread(
-                            load_blocklist, [conn["tab"]], extract_sheet_id(conn.get("sheet")))
-                        blk.domains |= conn_bl["domains"]
-                self._crumb(job_id, f"blocklist_done size={blk.size}")
-                dnc = DncFilter(cfg.client, cfg.client_blocklists)   # per-client file DNC (emails + domains)
-                dnc.emails |= conn_bl["emails"]                      # + email-level rows from the connected tab
-                used = load_used(cfg.client) if cfg.client else {}
+                dnc = DncFilter()                 # global suppression list (emails + domains)
+                used = load_used()                # global used-lead memory
                 self._crumb(job_id, f"dnc+used_done used={len(used)}")
-                meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0,
-                                             "blocklist_domains": blk.size,
-                                             "blocked_domain_dnc": 0, "blocked_email": 0})
+                meta.setdefault("filtered", {"blocked_domain": 0, "skipped_used": 0, "blocked_email": 0})
 
                 urls = cfg.filters.company.linkedin_urls
                 shards = shard_company_urls(urls) if len(urls) > MAX_COMPANY_URLS else [None]
                 meta["shards"] = len(shards)
                 raw_cap = cfg.goal * max(1, cfg.oversample)
-                # cap-N passed leads per company (keep most senior/sendable), OFF in domain mode
-                # where the user explicitly chose the companies (Tim §9).
+                # cap-N leads per company (keep most senior/sendable), OFF in domain mode where the
+                # user explicitly chose the companies.
                 domain_mode = bool(urls)
                 per_company_cap = 0 if domain_mode else max(0, cfg.max_per_company)
 
@@ -410,7 +364,7 @@ class JobManager:
                 if not resuming:
                     leads_path.write_text("", encoding="utf-8")
 
-                CHUNK = min(150, raw_cap)                        # ~n8n chunk size; small goals shrink it
+                CHUNK = min(150, raw_cap)                        # small chunks; small goals shrink it
                 cancelled = False
                 while True:
                     if job_id in _CANCEL:                         # user pressed Stop — exit gracefully
@@ -424,7 +378,7 @@ class JobManager:
                         break
                     self._crumb(job_id, f"collect_start chunk={state['chunk']} shard={state['shard_idx']} "
                                         f"cursor={'y' if state.get('cursor') else 'n'} collected={state['collected']}")
-                    chunk = await self._collect_chunk(job_id, cfg, blk, dnc, shards, state, seen, CHUNK, raw_cap)
+                    chunk = await self._collect_chunk(job_id, cfg, dnc, shards, state, seen, CHUNK, raw_cap)
                     self._crumb(job_id, f"collect_done got={len(chunk)}")
                     if chunk:
                         leads = await self._process(job_id, cfg, chunk, used, dnc, claimed)
@@ -437,8 +391,8 @@ class JobManager:
                             leads = self._apply_company_cap(state, leads, per_company_cap)
                         buckets = self._route(leads)
                         if cfg.enrich_colleagues:
-                            self._crumb(job_id, f"colleagues_start n={len(buckets['ICP_Passed_With_Email'])}")
-                            await self._colleagues(cfg, buckets["ICP_Passed_With_Email"])
+                            self._crumb(job_id, f"colleagues_start n={len(buckets['Sendable'])}")
+                            await self._colleagues(cfg, buckets["Sendable"])
                             self._crumb(job_id, "colleagues_done")
                         # gspread writes are SYNCHRONOUS and can take >5s — run them in a thread so
                         # the single event loop stays free to answer Render's 5s health check.
@@ -456,10 +410,10 @@ class JobManager:
                         if leads:
                             state["counts"]["Raw_Leads"] = state["counts"].get("Raw_Leads", 0) + len(leads)
                             await self._safe_sheet(out.write_tab, state, meta, "Raw_Leads", [lead_to_row(l) for l in leads])
-                        state["delivered"] = state["counts"].get("ICP_Passed_With_Email", 0)
+                        state["delivered"] = state["counts"].get("Sendable", 0)
                         state["chunk"] += 1
-                        if cfg.client and buckets["ICP_Passed_With_Email"]:
-                            record_used(cfg.client, buckets["ICP_Passed_With_Email"], cfg.campaign_name,
+                        if buckets["Sendable"]:
+                            record_used(buckets["Sendable"], cfg.campaign_name,
                                         datetime.now(timezone.utc).strftime("%Y-%m-%d"))
                         # checkpoint AFTER the chunk is written -> a crash resumes without re-buying it
                         state["seen"] = list(seen)
@@ -479,8 +433,7 @@ class JobManager:
                         self._save(job_id)
 
                 # seed any standard tab that never received rows (so every tab exists with a header)
-                for tab in ("ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
-                            "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable", "Raw_Leads"):
+                for tab in ("Sendable", "Not_Sendable", "Raw_Leads"):
                     if tab not in state["counts"]:
                         await self._safe_sheet(out.write_tab, state, meta, tab, [])
                 summary = self._run_summary(job_id, cfg, state, "CANCELLED" if cancelled else "COMPLETE")
@@ -527,7 +480,7 @@ class JobManager:
             meta["sheet_warn"] = f"{type(e).__name__}: {e}"[:200]
             log.warning("Google Sheets write failed (run continues; data safe in the workbook): %s", e)
 
-    async def _collect_chunk(self, job_id: str, cfg: RunConfig, blk: BlocklistFilter, dnc: DncFilter,
+    async def _collect_chunk(self, job_id: str, cfg: RunConfig, dnc: DncFilter,
                              shards: list, state: dict, seen: set, chunk_target: int,
                              raw_cap: int) -> list[dict]:
         """Fetch up to `chunk_target` NEW leads from the current cursor/shard, streaming raw rows to
@@ -560,13 +513,10 @@ class JobManager:
                             continue
                         exp0 = (r.get("experiences") or [{}])[0] or {}
                         cdom = exp0.get("company_domain") or ""
-                        if blk.blocks_domain(cdom):
+                        if dnc.blocks_domain(cdom):          # suppression-list domain — drop before credits
                             meta["filtered"]["blocked_domain"] += 1
                             continue
-                        if dnc.blocks_domain(cdom):          # per-client DNC domain — drop before credits
-                            meta["filtered"]["blocked_domain_dnc"] += 1
-                            continue
-                        # surname-variant dedup (Tim: "Hope Kitterman" == "Hope Kitterman-Sinac" at the
+                        # surname-variant dedup ("Hope Kitterman" == "Hope Kitterman-Sinac" at the
                         # same company) — key on first name + primary surname segment + company.
                         nk = _name_company_key(r, exp0)
                         if nk and nk in seen:
@@ -600,14 +550,12 @@ class JobManager:
 
     async def _process(self, job_id: str, cfg: RunConfig, leads_in: list[dict],
                        used: dict, dnc: DncFilter, claimed: set) -> list[dict]:
-        """ICP-score FIRST (title/location — no enrichment needed), then enrich ONLY the deliverable
-        (passed/manual) leads. A 20k search that passes ~2k does ~2k enrich calls, not 20k —
-        big speed + credit win, since ICP-pass is independent of email."""
+        """Enrich every collected lead (email/company/phone), verify, and route by sendability.
+        Blitz's own search filters already did the matching — this is enrichment + audit, not a
+        second local pass of fit-scoring."""
         meta = _REGISTRY[job_id]
-        llm = LLMClient()
         mv = MillionVerifier()
         company_cache: dict[str, dict] = {}
-        title_cache: dict[str, object] = {}
         sem = asyncio.Semaphore(12)
 
         # 1) used-lead memory (skip/tag). leads are already flattened in _collect.
@@ -622,21 +570,11 @@ class JobManager:
                 lead["used_in"] = f"{rec.get('campaign','')} ({rec.get('date','')})"
             leads.append(lead)
 
-        # 2) classify (batched) + ICP score — no enrichment required
-        meta["phase"] = "classify"
-        self._save(job_id)
-        self._crumb(job_id, f"classify_start leads={len(leads)}")
-        await self._batch_classify(llm, cfg, leads, title_cache)
-        for lead in leads:
-            self._finalize_score(cfg, lead, title_cache)
-        self._crumb(job_id, "classify_done")
-
-        # 3) enrich ONLY deliverable leads (ICP-passed or manual-review)
-        deliverable = [l for l in leads if l.get("_passed") or l.get("_manual")]
+        # 2) enrich every lead (email, company, phone)
         meta["phase"] = "enrich"
-        meta["deliverable"] = len(deliverable)
+        meta["deliverable"] = len(leads)
         self._save(job_id)
-        self._crumb(job_id, f"enrich_start deliverable={len(deliverable)}")
+        self._crumb(job_id, f"enrich_start deliverable={len(leads)}")
         done = 0
         try:
             async with BlitzClient() as blitz:
@@ -648,72 +586,55 @@ class JobManager:
                     meta["processed"] = done
                     if done % 25 == 0:
                         self._save(job_id)
-                await asyncio.gather(*(enrich(l) for l in deliverable))
+                await asyncio.gather(*(enrich(l) for l in leads))
                 self._crumb(job_id, "enrich_done")
                 # Register Blitz-FOUND emails as claimed, so a later synthesized guess can't reuse one.
                 # If Blitz itself returns the same address for another person (a duplicate/near-dup
                 # profile — e.g. "Michael Gamble" + "Michael G." at one company), flag the later one so
-                # a reviewer can drop it (final email-level dedupe, Brent CK8).
-                for l in deliverable:
+                # a reviewer can drop it (final email-level dedupe).
+                for l in leads:
                     e = (l.get("email") or "").strip().lower()
                     if e:
                         if e in claimed:
                             l["duplicate_email"] = True
                         claimed.add(e)
 
-                # 3b) email recovery — synthesize first.last@domain for passers Blitz gave no email,
+                # 2b) email recovery — synthesize first.last@domain for leads Blitz gave no email,
                 #     MV-verify, promote only confirmed-deliverable (no catch-all promotion)
                 if cfg.recover_emails:
                     meta["phase"] = "recover"
                     self._save(job_id)
                     self._crumb(job_id, "recover_start")
-                    await self._recover_emails(mv, deliverable, claimed)
+                    await self._recover_emails(mv, leads, claimed)
                     self._crumb(job_id, "recover_done")
         finally:
             await mv.aclose()
 
-        # 3c) normalize fields (gender, cleaned title/plural, B2B/B2C, department, industry) via LLM,
-        #     then social proof from the map — deliverable leads only
-        if deliverable:
-            meta["phase"] = "normalize"
-            self._save(job_id)
-            self._crumb(job_id, "normalize_start")
-            await self._batch_normalize(llm, cfg, deliverable)
-            self._crumb(job_id, "normalize_done")
-        self._apply_social_proof(cfg, leads)
-
-        # 3d) per-client DNC email removal (email unknown until now) — blank + mark not sendable
+        # 2c) per-run DNC email removal (email unknown until now) — blank + mark not sendable
         if dnc.emails:
-            for lead in deliverable:
+            for lead in leads:
                 if lead.get("email") and dnc.blocks_email(lead["email"]):
                     lead["email"] = ""
                     lead["sendable"] = False
                     lead["blitz_email_status"] = "dnc_removed"
                     meta["filtered"]["blocked_email"] += 1
 
-        # 3e) junk-website guard (Brent deep-dive): a "website" that's a link-in-bio / URL shortener /
-        # social page isn't a real company site, so its email isn't a deliverable company inbox
-        # (chris@linkedin.com verifies "ok" but is bogus). Route these to Manual_Review instead of
-        # letting them pass as normal — covers both the with-email and the no-email (linktr.ee) cases.
-        for lead in deliverable:
+        # 2d) junk-website guard: a "website" that's a link-in-bio / URL shortener / social page isn't
+        # a real company site, so its email isn't a deliverable company inbox (chris@linkedin.com
+        # verifies "ok" but is bogus) — force not-sendable rather than trusting the verdict.
+        for lead in leads:
             site = lead.get("website") or lead.get("company_website") or ""
             edom = (lead.get("email") or "").split("@", 1)[1] if "@" in (lead.get("email") or "") else ""
             bad = (is_non_company_domain(site) or is_non_company_domain(lead.get("company_domain") or "")
                    or is_non_company_domain(edom))
-            if bad and not lead.get("_manual"):
-                lead["_passed"] = False
-                lead["_manual"] = True
+            if bad:
                 lead["sendable"] = False
                 lead["junk_website"] = True
-                lead["icp_status"] = "manual_review"
-                lead["icp_check"] = ("MANUAL_REVIEW: website/email domain is a link-in-bio, URL "
-                                     f"shortener, or social page ('{site or edom}'), not a real company site — verify")
 
-        # 4) post-fetch filters (exact headcount only) — Manual_Review exempt.
-        # Cities and keyword-exclude are LIVE Blitz filters (people.location.city /
-        # company.keywords.exclude), so we trust Blitz's match and do NOT re-filter post-fetch —
-        # doing so only over-dropped leads (e.g. a city returned as "Amsterdam, North Holland",
-        # or an exclude keyword appearing incidentally in the title/industry text).
+        # 3) post-fetch filters (exact headcount only). Cities and keyword-exclude are LIVE Blitz
+        # filters (people.location.city / company.keywords.exclude), so we trust Blitz's match and
+        # do NOT re-filter post-fetch — doing so only over-dropped leads (e.g. a city returned as
+        # "Amsterdam, North Holland", or an exclude keyword appearing incidentally in the title text).
         out: list[dict] = []
         for lead in leads:
             if self._post_fetch_drop(cfg, lead):
@@ -724,8 +645,6 @@ class JobManager:
 
     @staticmethod
     def _post_fetch_drop(cfg: RunConfig, lead: dict) -> bool:
-        if lead.get("_manual"):
-            return False
         c = cfg.filters.company
         emp = lead.get("employees")
         ec = c.employee_count
@@ -809,14 +728,14 @@ class JobManager:
             lead["sendable"] = sendable(res["result"], lead["domain_match"])
 
     async def _recover_emails(self, mv, leads: list[dict], claimed: set) -> None:
-        """For passed leads with no Blitz email: try surname-based first.last@domain patterns,
-        MV-verify each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion.
+        """For leads with no Blitz email: try surname-based first.last@domain patterns, MV-verify
+        each, promote ONLY a confirmed-deliverable (ok) hit. No catch-all promotion.
 
         `claimed` is the run-level set of emails already assigned (Blitz-found + earlier synthesized).
-        A synthesized guess is NEVER allowed to reuse a claimed address — that's what produced Brent's
-        two-different-people-same-email collisions (two 'Ebba's -> ebba@... ). Leads run CONCURRENTLY;
+        A synthesized guess is NEVER allowed to reuse a claimed address — that produced two-different-
+        people-same-email collisions in the past (two 'Ebba's -> ebba@...). Leads run CONCURRENTLY;
         MillionVerifier's own semaphore bounds real concurrency."""
-        targets = [l for l in leads if not l.get("email") and l.get("_passed")]
+        targets = [l for l in leads if not l.get("email")]
         if not targets:
             return
         sem = asyncio.Semaphore(RECOVER_CONCURRENCY)     # bound in-flight task count
@@ -848,227 +767,16 @@ class JobManager:
                     return
         await asyncio.gather(*(one(l) for l in targets))
 
-    async def _batch_classify(self, llm, cfg, leads, title_cache) -> None:
-        """One LLM call per ~15 UNIQUE near-miss titles (not per lead) — the scale fix.
-
-        Exact/containment title matches never reach the LLM. Identical titles are deduped, so a
-        20k pull with a few hundred distinct near-miss titles makes only tens of LLM calls."""
-        targets = cfg.filters.person.titles
-        if not targets:
-            return
-        uniq: list[tuple[str, str]] = []
-        seen: set[str] = set()
-        for lead in leads:
-            t = lead.get("title") or ""
-            if not t or deterministic_title_match(t, targets):
-                continue
-            k = normalize_title(t)
-            if k in seen or k in title_cache:
-                continue
-            seen.add(k)
-            uniq.append((k, t))
-
-        BATCH = 15
-        chunks = [uniq[i:i + BATCH] for i in range(0, len(uniq), BATCH)]
-        sem = asyncio.Semaphore(4)   # a few concurrent batch calls; Ollama Cloud tolerates this
-
-        async def classify_chunk(chunk):
-            listing = "\n".join(f"{j}. {t}" for j, (_, t) in enumerate(chunk))
-            user = (
-                f"Target ICP job titles: {targets}.\n"
-                "For EACH numbered job title below, decide if the person CURRENTLY holds a role that "
-                "semantically matches ANY target title. Treat abbreviations/local languages as equal "
-                "(CEO=Chief Executive Officer, Geschaftsfuhrer, Directeur general, etc.). Exclude "
-                "assistants/deputies/'office of'/'chief of staff'.\n"
-                f"TITLES:\n{listing}\n\n"
-                'Return ONLY JSON: {"results":[{"i":0,"match":true,"clean":"CFO","reason":"..."}, ...]} '
-                "with one object per number."
-            )
-            try:
-                async with sem:
-                    out = await llm.chat_json(_CLASSIFY_SYS, user)
-                arr = out.get("results") or out.get("items") or next(
-                    (v for v in out.values() if isinstance(v, list)), [])
-                verdicts: dict[int, dict] = {}
-                for obj in arr:
-                    if not isinstance(obj, dict):
-                        continue
-                    if isinstance(obj.get("matches"), list):   # qwen shape: {target, matches:[{i,match}]}
-                        for m in obj["matches"]:
-                            idx = m.get("i")
-                            if isinstance(idx, int):
-                                v = verdicts.setdefault(idx, {"match": False})
-                                v["match"] = v["match"] or bool(m.get("match"))
-                    else:                                       # standard shape: {i, match, clean, reason}
-                        idx = obj.get("i")
-                        if isinstance(idx, int):
-                            verdicts[idx] = {"match": bool(obj.get("match")),
-                                             "reason": obj.get("reason"), "clean": obj.get("clean")}
-                for idx, v in verdicts.items():
-                    if 0 <= idx < len(chunk):
-                        title_cache[chunk[idx][0]] = {
-                            "icp_title_match": v.get("match", False),
-                            "reason": v.get("reason"), "title_clean": v.get("clean"),
-                        }
-                for k, _ in chunk:           # titles the model omitted -> unknown (not a fail)
-                    title_cache.setdefault(k, None)
-            except LLMUnavailable:
-                for k, _ in chunk:
-                    title_cache[k] = None
-
-        await asyncio.gather(*(classify_chunk(c) for c in chunks))
-
-    async def _batch_normalize(self, llm, cfg, leads: list[dict]) -> None:
-        """One LLM call per ~8 deliverable leads -> gender, cleaned title (+plural), B2B/B2C,
-        department, cleaned industry, physical_stores, force-fit industry, and an icebreaker.
-        Best-effort; silent on LLM failure."""
-        ff = cfg.forcefit_industries or []
-        ff_line = (f"Force-fit industries (pick EXACTLY one per lead, or 'Fallback'): {ff}.\n" if ff else "")
-        BATCH = 8
-        chunks = [leads[i:i + BATCH] for i in range(0, len(leads), BATCH)]
-        sem = asyncio.Semaphore(4)
-
-        async def do(chunk):
-            listing = "\n".join(
-                f"{j}. name={l.get('first_name','')} {l.get('last_name','')}; title={l.get('title','')}; "
-                f"company={l.get('company','')}; industry={l.get('industry','')}; "
-                f"about={(l.get('description') or '')[:180]}"
-                for j, l in enumerate(chunk))
-            # Sub-industry options for the broad buckets present in this batch (Construction /
-            # Manufacturing / Wholesale) so those leads get a specific category, not Fallback.
-            sub_block = subindustry.prompt_block([l.get("industry", "") for l in chunk])
-            user = (
-                ff_line + "For each numbered B2B lead return normalized fields.\n" + listing + "\n" + sub_block + "\n"
-                'Return {"results":[{"i":0,"gender":"male|female|unknown","title_clean":"short canonical title",'
-                '"title_plural":"lowercase plural of the title","b2b_b2c":"B2B|B2C|unknown",'
-                '"department":"e.g. Finance / Marketing / Operations","industry":"clean industry label",'
-                '"physical_stores":"yes|no|unknown",'
-                + ('"force_fit":"one of the force-fit industries or Fallback",' if ff else '')
-                + ('"sub_industry":"the best-fitting sub-category (only for Construction/Manufacturing/Wholesale)",' if sub_block else '')
-                + '"icebreaker":"one friendly, specific sentence referencing their company (no greeting)"}]}'
-            )
-            try:
-                async with sem:
-                    out = await llm.chat_json(_NORM_SYS, user)
-            except LLMUnavailable:
-                return
-            arr = out.get("results") or out.get("items") or next(
-                (v for v in out.values() if isinstance(v, list)), [])
-            for obj in arr:
-                idx = obj.get("i")
-                if not (isinstance(idx, int) and 0 <= idx < len(chunk)):
-                    continue
-                l = chunk[idx]
-                for k_src, k_dst in [("gender", "gender"), ("title_clean", "title_clean"),
-                                     ("title_plural", "title_plural"), ("b2b_b2c", "b2b_b2c"),
-                                     ("physical_stores", "physical_stores"), ("icebreaker", "icebreaker")]:
-                    if obj.get(k_src):
-                        l[k_dst] = obj[k_src]
-                if obj.get("department") and not l.get("job_function"):
-                    l["job_function"] = obj["department"]
-                if obj.get("industry") and not l.get("industry"):
-                    l["industry_clean"] = obj["industry"]
-                if ff and obj.get("force_fit"):
-                    l["force_fit_industry"] = obj["force_fit"]
-                    l["target_industry"] = obj["force_fit"]
-                # Validate the sub-category against the lead's own broad bucket (guard against the
-                # LLM inventing one or cross-assigning), then store it.
-                sub = (obj.get("sub_industry") or "").strip()
-                if sub and sub in subindustry.sub_options(l.get("industry", "")):
-                    l["industry_sub"] = sub
-
-        await asyncio.gather(*(do(c) for c in chunks))
-        # Force-fit is optional. Any lead the force-fit list didn't classify would be "Fallback" —
-        # but if it's one of the broad buckets and we resolved a sub-category, use THAT as the Target
-        # Industry instead of Fallback (Brent: cut the Construction/Manufacturing/Wholesale overflow).
-        for l in leads:
-            if not l.get("force_fit_industry"):
-                l["force_fit_industry"] = "Fallback"
-                l["target_industry"] = "Fallback"
-            if (l.get("target_industry") or "Fallback") == "Fallback" and l.get("industry_sub"):
-                l["target_industry"] = l["industry_sub"]
-
-    def _apply_social_proof(self, cfg: RunConfig, leads: list[dict]) -> None:
-        smap = {k.lower(): v for k, v in (cfg.social_proof_map or {}).items()}
-        fb = cfg.social_proof_fallback or ""
-        if not smap and not fb:
-            return
-        for l in leads:
-            key = (l.get("force_fit_industry") or l.get("industry_clean") or l.get("industry") or "").lower()
-            l["social_proof"] = smap.get(key, fb)
-
-    def _finalize_score(self, cfg, lead, title_cache) -> None:
-        title = lead.get("title") or ""
-        lead["icp_prompt"] = cfg.nlp_icp or _icp_summary(cfg.filters)   # shown in the sheet's ICP Prompt col
-        targets = cfg.filters.person.titles
-        llm_match = None
-        llm_reason = None
-        llm_down = False
-        if targets and title and not deterministic_title_match(title, targets):
-            c = title_cache.get(normalize_title(title))
-            if c is None:
-                llm_down = True                       # LLM couldn't confirm -> Manual_Review, never auto-fail
-            else:
-                llm_match = bool(c.get("icp_title_match"))
-                llm_reason = c.get("reason")
-                if c.get("title_clean"):
-                    lead["title_clean"] = c["title_clean"]
-        res = score(lead_title=title, lead_country=lead.get("country"), filters=cfg.filters,
-                    llm_title_match=llm_match, llm_fail_reason=llm_reason, llm_unavailable=llm_down)
-        lead["icp_status"] = res.status.value
-        lead["icp_check"] = res.check_cell
-        lead["_passed"] = res.status is IcpStatus.PASSED
-        lead["_manual"] = res.status is IcpStatus.MANUAL_REVIEW
-
-        # non-commercial entity exclusion (Tim: drop associations/foundations/NGOs/advocacy)
-        if cfg.exclude_associations and is_non_commercial_entity(lead.get("company") or ""):
-            lead["_passed"] = False
-            lead["_manual"] = False
-            lead["icp_status"] = "failed"
-            lead["icp_check"] = f"FAILED: non-commercial entity ('{lead.get('company','')}') — associations/foundations/NGOs excluded"
-            return
-
-        # "Only current role" enforcement + Title Match label (current/past)
-        tm = title_match_label(targets, title, lead.get("headline", ""), cfg.filters.person.include_headline)
-        lead["title_match"] = tm
-        if cfg.filters.only_current_role and tm == "past" and lead["_passed"]:
-            lead["_passed"] = False
-            lead["_manual"] = True
-            lead["icp_status"] = "manual_review"
-            lead["icp_check"] = "MANUAL_REVIEW: title matched a PAST role, not current — needs confirmation"
-
-        # Tenure / "new in role" — Blitz has no server-side filter; computed from job_start_date.
-        # Always surface Time in Role; enforce only when cfg.enforce_tenure. Unknown start =
-        # set-aside to Manual_Review (never silently dropped); too-long = Failed. Routes via the
-        # existing Failed/Manual tabs (like only_current_role), so counts stay consistent on resume.
-        from .tenure import tenure_days, time_in_role_label
-        _tdays = tenure_days(lead.get("job_start_date"))
-        lead["time_in_role"] = time_in_role_label(_tdays)
-        if cfg.enforce_tenure and lead.get("_passed"):
-            if _tdays is None:
-                lead["_passed"] = False
-                lead["_manual"] = True
-                lead["icp_status"] = "manual_review"
-                lead["icp_check"] = "MANUAL_REVIEW: no start date on file — Needs Tenure Confirmation"
-            elif _tdays > cfg.tenure_max_days:
-                lead["_passed"] = False
-                lead["_manual"] = False
-                lead["icp_status"] = "failed"
-                lead["icp_check"] = f"FAILED: in role {lead['time_in_role']} (> {cfg.tenure_max_days}d — not new in role)"
-
     @staticmethod
     def _apply_company_cap(state: dict, leads: list[dict], cap: int) -> list[dict]:
-        """Keep at most `cap` PASSED leads per company across the whole run, most senior + sendable
-        first (Tim §4.5). Failed/Manual leads are untouched. The per-company counter lives in `state`
-        so the cap holds across chunks (and survives resume). Over-cap passed leads are dropped."""
+        """Keep at most `cap` leads per company across the whole run, most senior + sendable first.
+        The per-company counter lives in `state` so the cap holds across chunks (and survives resume).
+        Over-cap leads are dropped."""
         from .colleagues import _level_rank
         counts: dict = state.setdefault("company_counts", {})
-        passed = [l for l in leads if l.get("_passed")]
-        others = [l for l in leads if not l.get("_passed")]
-        # most valuable first: sendable, then seniority
-        passed.sort(key=lambda l: (0 if l.get("sendable") else 1, _level_rank(l.get("job_level"))))
+        ordered = sorted(leads, key=lambda l: (0 if l.get("sendable") else 1, _level_rank(l.get("job_level"))))
         kept: list[dict] = []
-        for l in passed:
+        for l in ordered:
             key = (l.get("company_linkedin_url") or l.get("company") or "").lower()
             if not key:
                 kept.append(l)
@@ -1078,15 +786,13 @@ class JobManager:
                 kept.append(l)
             else:
                 state["capped"] = state.get("capped", 0) + 1     # dropped: over the per-company cap
-        return others + kept
+        return kept
 
     def _run_summary(self, job_id: str, cfg: RunConfig, state: dict, status: str) -> dict:
         """A human funnel of the run — written to the Run_Status tab (live + final) and the UI."""
         meta = _REGISTRY[job_id]
         f = meta.get("filtered", {})
         c = state.get("counts", {})
-        passed_total = (c.get("ICP_Passed_With_Email", 0) + c.get("ICP_Passed_Without_Email", 0)
-                        + c.get("Recovery_Not_Sendable", 0))
         return {
             "Run Status": status,
             # reflect the terminal state so a finished run doesn't report the last in-flight phase
@@ -1094,16 +800,11 @@ class JobManager:
             "Goal": cfg.goal,
             "Chunks done": state.get("chunk", 0),
             "Fetched (raw leads)": state.get("collected", 0),
-            "ICP passed (total)": passed_total,
-            "Sendable (verified email)": c.get("ICP_Passed_With_Email", 0),
+            "Sendable (verified email)": c.get("Sendable", 0),
             "Catch-all (unverifiable domain)": state.get("catch_all", 0),
-            "Passed - no/unverified email": c.get("ICP_Passed_Without_Email", 0) + c.get("Recovery_Not_Sendable", 0),
-            "Manual review": c.get("Manual_Review", 0),
-            "Failed ICP": c.get("ICP_Failed_With_Email", 0) + c.get("ICP_Failed_Without_Email", 0),
-            "Blocklist domains loaded": f.get("blocklist_domains", 0),
-            "Dropped - blocklist": f.get("blocked_domain", 0),
-            "Dropped - client DNC domain": f.get("blocked_domain_dnc", 0),
-            "Removed - client DNC email": f.get("blocked_email", 0),
+            "Not sendable": c.get("Not_Sendable", 0),
+            "Dropped - suppression list domain": f.get("blocked_domain", 0),
+            "Removed - suppression list email": f.get("blocked_email", 0),
             "Dropped - already used": f.get("skipped_used", 0),
             "Dropped - post-fetch filter": f.get("post_fetch_dropped", 0),
             "Dropped - per-company cap": state.get("capped", 0),
@@ -1113,26 +814,17 @@ class JobManager:
         }
 
     def _route(self, leads: list[dict]) -> dict[str, list[dict]]:
-        buckets: dict[str, list[dict]] = {t: [] for t in [
-            "ICP_Passed_With_Email", "ICP_Passed_Without_Email", "ICP_Failed_With_Email",
-            "ICP_Failed_Without_Email", "Manual_Review", "Recovery_Not_Sendable"]}
+        buckets: dict[str, list[dict]] = {"Sendable": [], "Not_Sendable": []}
         for lead in leads:
-            has_email = bool(lead.get("email"))
-            if lead.get("_manual"):
-                tab = "Manual_Review"
-            elif lead.get("_passed"):
-                tab = ("ICP_Passed_With_Email" if lead.get("sendable")
-                       else "Recovery_Not_Sendable" if has_email else "ICP_Passed_Without_Email")
-            else:
-                tab = "ICP_Failed_With_Email" if has_email else "ICP_Failed_Without_Email"
+            tab = "Sendable" if lead.get("sendable") else "Not_Sendable"
             lead["_tab_route"] = tab                    # surfaced in the sheet's _tab_route column
             buckets[tab].append(lead)
         return buckets
 
-    async def _colleagues(self, cfg: RunConfig, passed: list[dict]) -> None:
+    async def _colleagues(self, cfg: RunConfig, sendable_leads: list[dict]) -> None:
         """Colleague enrichment for the chunk's sendable leads, run CONCURRENTLY (bounded by the
         Blitz + MV rate limiters) instead of one lead at a time."""
-        if not passed:
+        if not sendable_leads:
             return
         mv = MillionVerifier()
         seen: set[str] = set()
@@ -1148,7 +840,7 @@ class JobManager:
                         picks = await enrich_and_verify(blitz, mv, picks, website=lead.get("website", ""))
                     for i, c in enumerate(picks[:4], start=1):
                         lead[f"colleague_{i}"] = c
-                await asyncio.gather(*(one(l) for l in passed))
+                await asyncio.gather(*(one(l) for l in sendable_leads))
         finally:
             await mv.aclose()
 

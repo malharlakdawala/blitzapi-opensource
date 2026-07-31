@@ -30,7 +30,9 @@ END="${2:-7}"
 # Override with CLAUDE_BIN=claude ./run-plan.sh if you want the other account.
 CLAUDE_BIN="${CLAUDE_BIN:-skaled-claude}"
 
-TEST_CMD="cd backend && pytest -q"
+# pytest lives in backend/.venv, not on PATH. Spelling the interpreter out
+# beats hoping each phase's agent rediscovers the venv on its own.
+TEST_CMD="cd backend && .venv/bin/python -m pytest -q"
 BUILD_CMD="npm --prefix frontend run build"
 
 # Hard ceiling per phase so a runaway loop can't spin all night. Override with
@@ -55,7 +57,9 @@ Never run a command that blocks forever. Specifically: no foreground servers, no
 
 If you hit a decision a human would normally make, pick the most conservative reversible option, state clearly in your output what you chose and why, and keep going. Never stop to ask.
 
-Do not claim a command succeeded without running it. Paste real output."
+Do not claim a command succeeded without running it. Paste real output.
+
+The backend has a virtualenv at backend/.venv. Run Python and pytest through it (backend/.venv/bin/python -m pytest -q), and install any new dependency into it (backend/.venv/bin/pip install <pkg>) as well as adding it to backend/requirements.txt. Bare 'pytest' and 'pip' are not on PATH."
 
 # ---------------------------------------------------------------------------
 # Goal conditions: what makes each phase "done".

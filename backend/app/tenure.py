@@ -1,7 +1,7 @@
 """Tenure / "new in role" helpers.
 
-Blitz has NO server-side tenure filter, so we compute it per-lead from `job_start_date`
-(mirrors Brent). Handles the ISO / YYYY-MM / YYYY / "Mon YYYY" forms Blitz emits.
+Blitz has NO server-side tenure filter, so we compute it per-lead from `job_start_date`.
+Handles the ISO / YYYY-MM / YYYY / "Mon YYYY" forms Blitz emits.
 """
 from __future__ import annotations
 

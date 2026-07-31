@@ -10,7 +10,7 @@ const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...a
 
 // Collapsible filter section — MODULE-LEVEL (not inside App) with its own open state, so a re-render
 // (e.g. adding a chip) can't remount it and snap it shut. Body stays mounted (hidden) so the
-// MultiSelect inside keeps its typed text + selections. Brent GUI #1.
+// MultiSelect inside keeps its typed text + selections.
 
 const TABS = [
   { id: "people", label: "People" },
@@ -49,8 +49,8 @@ const empty = {
 };
 
 export default function App() {
-  // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (Brent: he had
-  // to refresh to clear the domain boxes and lost everything). Merged over `empty` so new fields default.
+  // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (a refresh to
+  // clear the domain boxes would otherwise lose everything). Merged over `empty` so new fields default.
   const [f, setF] = useState(() => {
     try { const s = localStorage.getItem("icp_filters"); if (s) return { ...empty, ...JSON.parse(s) }; } catch { /* private mode / bad json */ }
     return empty;
@@ -330,7 +330,7 @@ export default function App() {
 
   const checkTam = () => run("tam", async () => {
     // Company/website mode: pasted domains only apply AFTER they're resolved. Without resolving, the
-    // count silently ignores them and shows the title-only number (Brent's confusing "84,000"). Warn.
+    // count silently ignores them and shows the title-only number (a confusingly large total). Warn.
     if (f.domains.length > 0 && (resolvedUrls.length + acceptedSug.length) === 0) {
       toast("Resolve your website domains first (Resolve domains → companies) — until then the count ignores them.", "info");
     }
@@ -344,7 +344,7 @@ export default function App() {
     setConfirmedSug([]);                      // opt-in: nothing from the "to review" bucket is used until confirmed
     setUnresolved(r.unresolved || []);
     const m = r.by_method || {};
-    // Structured summary shown in a box under the field (like Brent's) — not a plain error line.
+    // Structured summary shown in a box under the field — not a plain error line.
     setResolveInfo({ matched: r.matched, total: r.total, byDomain: m.domain_to_linkedin || 0, byName: m.name_search || 0 });
   });
   const acceptedSug = suggestions.filter((s) => confirmedSug.includes(s.domain));
@@ -358,7 +358,7 @@ export default function App() {
         setJob(m);
         if (["done", "error", "cancelled"].includes(m.status)) {
           clearInterval(poll); loadRuns();
-          const sendable = m.counts?.ICP_Passed_With_Email ?? 0;
+          const sendable = m.counts?.Sendable ?? 0;
           if (m.status === "done") toast(`Pull complete — ${sendable.toLocaleString()} sendable. Download the workbook to keep a copy.`, "success");
           else if (m.status === "error") toast(`Pull errored: ${m.error || "see run card"}`, "error");
           else toast("Pull cancelled — delivered leads were kept.", "info");
@@ -808,7 +808,7 @@ export default function App() {
               )}
               {(() => {
                 const ca = job.summary?.["Catch-all (unverifiable domain)"] ?? 0;
-                const snd = job.summary?.["Sendable (verified email)"] ?? job.counts?.ICP_Passed_With_Email ?? 0;
+                const snd = job.summary?.["Sendable (verified email)"] ?? job.counts?.Sendable ?? 0;
                 return ca >= Math.max(20, snd + 1) ? (
                   <div className="warn">⚠ <b>{ca.toLocaleString()}</b> lead(s) are at <b>catch-all domains</b> (e.g. Google) — those mail servers accept any address, so an email can't be confirmed deliverable and isn't counted as sendable (this protects your bounce rate). For sendable results, target specific companies / SMBs rather than mega-corps or broad title-only searches.</div>
                 ) : null;
@@ -816,10 +816,11 @@ export default function App() {
               {job.error && <div className="err">{job.error}</div>}
               {job.summary && (
                 <div className="funnel">
-                  {[["Fetched", "Fetched (raw leads)"], ["ICP passed", "ICP passed (total)"], ["Sendable ✉", "Sendable (verified email)"],
-                    ["Catch-all", "Catch-all (unverifiable domain)"],
-                    ["No/unverified email", "Passed - no/unverified email"], ["Manual review", "Manual review"], ["Failed ICP", "Failed ICP"],
-                    ["Blocklist loaded", "Blocklist domains loaded"], ["Dropped: blocklist", "Dropped - blocklist"], ["Dropped: used", "Dropped - already used"],
+                  {[["Fetched", "Fetched (raw leads)"], ["Sendable ✉", "Sendable (verified email)"],
+                    ["Catch-all", "Catch-all (unverifiable domain)"], ["Not sendable", "Not sendable"],
+                    ["Dropped: suppression domain", "Dropped - suppression list domain"],
+                    ["Removed: suppression email", "Removed - suppression list email"],
+                    ["Dropped: used", "Dropped - already used"],
                     ["Dropped: filters", "Dropped - post-fetch filter"], ["Dropped: cap", "Dropped - per-company cap"]]
                     .map(([label, key]) => (
                       <div className={`fitem${(job.summary[key] ?? 0) === 0 ? " zero" : ""}`} key={key}><span className="fnum">{job.summary[key] ?? 0}</span><span className="flabel">{label}</span></div>
@@ -882,11 +883,10 @@ export default function App() {
             <div className="card">
               <div className="jobhdr">Recent runs <span className="hint">latest {runs.length}</span></div>
               <table>
-                <thead><tr><th>When</th><th>Campaign</th><th>Status</th><th>Sendable</th><th>Passed</th><th>Goal</th><th>Sheet</th><th>Actions</th></tr></thead>
+                <thead><tr><th>When</th><th>Campaign</th><th>Status</th><th>Sendable</th><th>Not sendable</th><th>Goal</th><th>Sheet</th><th>Actions</th></tr></thead>
                 <tbody>
                   {runs.map((r) => {
                     const c = r.counts || {};
-                    const passed = (c.ICP_Passed_With_Email || 0) + (c.ICP_Passed_Without_Email || 0) + (c.Recovery_Not_Sendable || 0);
                     const when = r.created_at ? new Date(r.created_at * 1000).toLocaleString() : "—";
                     const live = ["queued", "running", "cancelling"].includes(r.status);
                     const resumable = ["error", "cancelled", "paused"].includes(r.status);
@@ -895,8 +895,8 @@ export default function App() {
                         <td>{when}</td>
                         <td>{r.campaign || <code>{r.id}</code>}</td>
                         <td><span className={`pill ${r.status === "done" ? "passed" : r.status === "error" ? "failed" : "manual_review"}`}>{r.status}</span></td>
-                        <td>{c.ICP_Passed_With_Email || 0}</td>
-                        <td>{passed}</td>
+                        <td>{c.Sendable || 0}</td>
+                        <td>{c.Not_Sendable || 0}</td>
                         <td>{r.goal}</td>
                         <td>{String(r.location || "").startsWith("http") ? <a href={r.location} target="_blank" rel="noreferrer">open ↗</a> : "—"}</td>
                         <td className="rowactions">

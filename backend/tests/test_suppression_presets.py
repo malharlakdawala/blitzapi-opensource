@@ -1,9 +1,9 @@
-"""DNC blocklist (file), presets + used-lead memory (DB)."""
+"""Global DNC suppression list (file) + presets + used-lead memory (DB)."""
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app import clients, db, presets
+from app import db, presets, suppression
 from app.models import SearchFilter, PersonFilter
 
 
@@ -19,31 +19,30 @@ def tmp_db(tmp_path):
 
 
 @pytest.fixture
-def tmp_clients(tmp_path, monkeypatch):
-    monkeypatch.setattr(clients, "_BASE", tmp_path)
-    monkeypatch.setattr(clients, "_CLIENTS_FILE", tmp_path / "clients.json")
-    monkeypatch.setattr(clients, "_CLIENTS_DIR", tmp_path / "clients")
+def tmp_suppression(tmp_path, monkeypatch):
+    monkeypatch.setattr(suppression, "_BASE", tmp_path)
+    monkeypatch.setattr(suppression, "_SUPPRESSION_FILE", tmp_path / "suppression.json")
     return tmp_path
 
 
-def test_dnc_classifies_email_vs_domain(tmp_clients):
-    clients.add_dnc("acme", ["bad@x.com, blocked.com", "www.evil.io"])
-    dnc = clients.get_dnc("acme")
+def test_dnc_classifies_email_vs_domain(tmp_suppression):
+    suppression.add_dnc(["bad@x.com, blocked.com", "www.evil.io"])
+    dnc = suppression.get_dnc()
     assert "bad@x.com" in dnc["emails"]
     assert "blocked.com" in dnc["domains"] and "evil.io" in dnc["domains"]
 
 
-def test_dnc_filter_blocks(tmp_clients):
-    clients.add_dnc("acme", ["blocked.com", "no@acme.com"])
-    f = clients.DncFilter("acme")
+def test_dnc_filter_blocks(tmp_suppression):
+    suppression.add_dnc(["blocked.com", "no@acme.com"])
+    f = suppression.DncFilter()
     assert f.blocks_domain("https://www.blocked.com/x") is True
     assert f.blocks_domain("ok.com") is False
 
 
 def test_used_lead_memory_roundtrip(tmp_db):
     rows = [{"linkedin_url": "https://linkedin.com/in/jane", "email": "j@acme.com"}]
-    assert clients.record_used("acme", rows, "july", "2026-07-17") == 1
-    used = clients.load_used("acme")
+    assert suppression.record_used(rows, "july", "2026-07-17") == 1
+    used = suppression.load_used()
     assert "https://linkedin.com/in/jane" in used
     assert used["https://linkedin.com/in/jane"]["campaign"] == "july"
 

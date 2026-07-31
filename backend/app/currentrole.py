@@ -1,8 +1,8 @@
 """'Only current role' enforcement (anti-stale-data).
 
-Ported from Brent's server.js/app.js. A lead surfaced by a title they held two jobs ago must not
-count as a current match. Bracketed [phrases] require an exact match; plain phrases use tokenized
-containment with common title abbreviations expanded on both sides.
+A lead surfaced by a title they held two jobs ago must not count as a current match. Bracketed
+[phrases] require an exact match; plain phrases use tokenized containment with common title
+abbreviations expanded on both sides.
 
 Returns 'current' | 'past' | '' (blank = no title filter, nothing to verify).
 """

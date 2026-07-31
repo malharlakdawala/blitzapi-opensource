@@ -81,14 +81,11 @@ def test_surname_variant_dedup_key():
 
 def test_company_cap_keep_most_senior():
     from app.jobs import JobManager
-    def L(level, sendable=False, passed=True):
-        return {"_passed": passed, "company_linkedin_url": "co/x", "job_level": level, "sendable": sendable}
+    def L(level, sendable=False):
+        return {"company_linkedin_url": "co/x", "job_level": level, "sendable": sendable}
     state = {}
-    leads = [L("Staff"), L("C-Team"), L("Manager"), L("VP", sendable=True), L("Director"),
-             {"_passed": False, "company_linkedin_url": "co/x"}]     # failed -> untouched
+    leads = [L("Staff"), L("C-Team"), L("Manager"), L("VP", sendable=True), L("Director")]
     kept = JobManager._apply_company_cap(state, leads, cap=2)
-    passed_kept = [l for l in kept if l.get("_passed")]
-    assert len(passed_kept) == 2                                    # capped to 2
-    levels = {l["job_level"] for l in passed_kept}
+    assert len(kept) == 2                                           # capped to 2
+    levels = {l["job_level"] for l in kept}
     assert "VP" in levels and "C-Team" in levels                   # sendable VP + most-senior C-Team win
-    assert any(not l.get("_passed") for l in kept)                 # failed lead survives

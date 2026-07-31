@@ -4,7 +4,6 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from ..blitz import BlitzClient
-from ..icp import score
 from ..industries import resolve as resolve_industries
 from ..models import CountResult, SearchFilter
 from ..tenure import tenure_days, time_in_role_label
@@ -51,11 +50,7 @@ async def count(filters: SearchFilter) -> CountResult:
     async with BlitzClient() as blitz:
         total = await blitz.count_people(filters)
         resp = await blitz.search_people(filters, max_results=10)
-    sample = []
-    for r in (resp.get("results") or [])[:10]:
-        v = _lead_view(r)
-        res = score(lead_title=v["title"] or "", lead_country=v["country"], filters=filters)
-        sample.append({**v, "icp_check": res.check_cell, "icp_status": res.status.value})
+    sample = [_lead_view(r) for r in (resp.get("results") or [])[:10]]
     # Report which industry values actually mapped to Blitz's enum vs were dropped, so a mistyped/
     # unknown industry is visible instead of silently voiding the filter (and inflating the count).
     inc_m, inc_u = resolve_industries(filters.company.industries)
@@ -67,7 +62,7 @@ async def count(filters: SearchFilter) -> CountResult:
 
 @router.post("/search")
 async def search(filters: SearchFilter, limit: int = 25) -> dict:
-    """One page of live results (preview), ICP-scored. Bulk pulls go through /api/jobs."""
+    """One page of live results (preview). Bulk pulls go through /api/jobs."""
     collected: list[dict] = []
     cursor = None
     total_results = 0
@@ -75,16 +70,13 @@ async def search(filters: SearchFilter, limit: int = 25) -> dict:
         while len(collected) < limit:
             resp = await blitz.search_people(filters, max_results=50, cursor=cursor)
             if not total_results:
-                total_results = int(resp.get("total_results") or 0)   # full matching count, same as Brent
+                total_results = int(resp.get("total_results") or 0)   # full matching count
             rows = resp.get("results") or []
             for r in rows:
-                v = _lead_view(r)
-                res = score(lead_title=v["title"] or "", lead_country=v["country"], filters=filters)
-                collected.append({**v, "icp_check": res.check_cell, "icp_status": res.status.value})
+                collected.append(_lead_view(r))
                 if len(collected) >= limit:
                     break
             cursor = resp.get("cursor")
             if not cursor or not rows:
                 break
-    passed = sum(1 for c in collected if c["icp_status"] == "passed")
-    return {"count": len(collected), "total_results": total_results, "icp_passed": passed, "leads": collected}
+    return {"count": len(collected), "total_results": total_results, "leads": collected}

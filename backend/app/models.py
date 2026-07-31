@@ -1,7 +1,7 @@
 """Canonical filter schema (Apollo-style, mirrors Blitz wire format) + run/preset DTOs.
 
 Field naming follows Blitz's request shape closely so the body builder in `blitz.py` is a thin,
-auditable transform. Enums are ported from Brent's `data.js` (the values Blitz accepts).
+auditable transform. Enums mirror the values Blitz's API accepts.
 """
 from __future__ import annotations
 
@@ -165,25 +165,19 @@ class RunConfig(BaseModel):
     oversample: int = 5                                          # fetch goal*oversample (form used 5x)
     campaign_name: str = ""
     user_email: str = ""                                         # results-delivered-to
-    client: str = ""                                             # for DNC + used-lead memory
     skip_used: bool = False                                      # skip vs tag previously-used leads
     reveal_emails: bool = True                                   # gate Blitz email enrich (credits)
     enrich_phones: bool = False                                  # Blitz phone enrich (US-only, ~5 credits); may 422 if no package
     enrich_company: bool = True
     enrich_colleagues: bool = True
-    recover_emails: bool = True                                 # synthesize+verify first.last@domain for no-email passers
+    recover_emails: bool = True                                 # synthesize+verify first.last@domain for no-email leads
     enforce_tenure: bool = False                                # "new in role" — drop/set-aside by job_start_date
     tenure_max_days: int = 365                                   # within N days = new-in-role
-    exclude_associations: bool = True                           # drop associations/foundations/NGOs (Tim 2026-06-19)
-    max_per_company: int = 0                                    # cap passed leads/company (0 = OFF = unlimited); opt-in only. Plan §7: no per-company cap by default — a low cap silently gutted a 5k pull to 40. Auto-off in domain mode too.
-    client_blocklists: list[str] = Field(default_factory=list)   # DNC lists to apply
+    exclude_associations: bool = True                           # drop associations/foundations/NGOs
+    max_per_company: int = 0                                    # cap leads/company (0 = OFF = unlimited); opt-in only — a low cap can silently gut a large pull. Auto-off in domain mode too.
     sheet_id: str = ""                                           # existing sheet to write into (blank -> create)
     # optional NL brief (parsed -> filters as a pre-step); blank when structured filters are supplied
     nlp_icp: str = ""
-    # classification / output enrichment (carried from the old Page-1 form; preserve verbatim)
-    forcefit_industries: list[str] = Field(default_factory=list)
-    social_proof_map: dict[str, str] = Field(default_factory=dict)
-    social_proof_fallback: str = ""
 
 
 class Preset(BaseModel):
@@ -194,7 +188,7 @@ class Preset(BaseModel):
 class CountResult(BaseModel):
     total_results: int
     sample: list[dict] = Field(default_factory=list)
-    # industry-filter transparency (Brent: a mistyped industry must never be silently dropped)
+    # industry-filter transparency: a mistyped industry must never be silently dropped
     industries_matched: list[str] = Field(default_factory=list)
     industries_unmatched: list[str] = Field(default_factory=list)
 

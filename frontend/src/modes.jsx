@@ -108,7 +108,7 @@ async function enrichCompanyForRows(rows, setRows) {
 }
 
 // ---------------------------------------------------------------- People live preview
-// Brent's "Search people" quick view: preview matches, enrich per-row (email/phone/company),
+// "Search people" quick view: preview matches, enrich per-row (email/phone/company),
 // export CSV/XLSX. Additive — the bulk pull-to-Sheets flow in App.jsx is untouched.
 const PREVIEW_COLS = [
   { key: "full_name", label: "Name", render: (r) => (
@@ -161,7 +161,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
     const res = await api.search(buildFilters(), lim);
     let leads = norm(res.leads);
     let blk = 0;
-    if (client) {              // apply the client's DNC domains to the preview too (like Brent)
+    if (client) {              // apply the client's DNC domains to the preview too
       try {
         const d = await api.getDnc(client);
         const dom = new Set((d.domains || []).map((x) => String(x).toLowerCase()));
@@ -179,7 +179,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
   // Triggered by the top-toolbar "Preview matches" button so both action buttons stay pinned up there.
   React.useImperativeHandle(ref, () => ({ preview: () => { setLimit(25); doSearch(25); } }));
 
-  // Per-row enrich, only rows missing that field (each call spends a Blitz credit, like Brent).
+  // Per-row enrich, only rows missing that field (each call spends a Blitz credit).
   const enrich = (kind) => run(async () => {
     const next = [...rows]; let done = 0, found = 0;
     for (const r of next) {
@@ -565,7 +565,7 @@ export function WaterfallTab({ seed }) {
     });
     const rws = r.results || [];
     setRows(rws); setStale(r.stale || 0);
-    if (autoEmail && rws.length) await enrichPersonRows(rws, setRows, "email");       // auto-enrich like Brent
+    if (autoEmail && rws.length) await enrichPersonRows(rws, setRows, "email");       // auto-enrich
     if (autoCompany && rws.length) await enrichCompanyForRows(rws, setRows);
   });
   return (
