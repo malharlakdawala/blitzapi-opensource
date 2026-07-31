@@ -37,6 +37,7 @@ frontend/.vite/
 Thumbs.db
 .idea/
 .vscode/
+.claude/
 
 # Old n8n reference (do not commit the old project into this repo)
 New folder/
