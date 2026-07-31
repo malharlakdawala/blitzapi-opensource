@@ -68,3 +68,30 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+# Fields the Settings screen (Phase 4, admin-only) can fall back to a DB value for. Env vars always
+# win when non-blank — a Docker deploy with real secrets in env is never shadowed by an empty DB row.
+OVERRIDABLE_SETTINGS = (
+    "blitz_api_key",
+    "email_verifier_provider",
+    "mv_api_key",
+    "google_sheet_id",
+    "google_service_account_json",
+)
+
+
+def get_effective_settings() -> Settings:
+    """`get_settings()` overlaid with admin-configured DB values for `OVERRIDABLE_SETTINGS`. Not
+    cached — a POST to /api/settings must take effect on the very next request."""
+    from . import db  # local import: db.py imports get_settings, so this avoids a circular import
+
+    base = get_settings()
+    db_values = db.setting_get_all()
+    data = None
+    for key in OVERRIDABLE_SETTINGS:
+        if not getattr(base, key, "") and db_values.get(key):
+            if data is None:
+                data = base.model_dump()
+            data[key] = db_values[key]
+    return base if data is None else Settings.model_construct(**data)

@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import httpx
 
-from .config import get_settings
+from .config import get_effective_settings
 from .industries import resolve as resolve_industries
 from .models import SearchFilter, resolve_country
 
@@ -55,7 +55,7 @@ class _RateLimiter:
 
 class BlitzClient:
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
-        s = get_settings()
+        s = get_effective_settings()
         self.api_key = api_key or s.blitz_api_key
         self.base_url = (base_url or s.blitz_base_url).rstrip("/")
         self._limiter = _RateLimiter()

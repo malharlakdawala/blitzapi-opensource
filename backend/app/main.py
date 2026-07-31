@@ -6,17 +6,19 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .auth import get_current_user
-from .config import get_settings
+from .config import get_effective_settings, get_settings
 from .routers import (account, auth, companies, domains, estimate, export, jobs, lookups, meta,
-                      presets, search, staff, suppression, users, waterfall)
+                      presets, search, settings, staff, suppression, users, waterfall)
 
-settings = get_settings()
+# The optional APP_API_KEY reverse-proxy gate and CORS origins are env-only (not part of the
+# Settings screen's DB-fallback fields) — a plain get_settings() is correct for both.
+app_settings = get_settings()
 
 app = FastAPI(title="ICP Prospector API", version=__version__)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.origins_list,
+    allow_origins=app_settings.origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -26,8 +28,8 @@ app.add_middleware(
 @app.middleware("http")
 async def api_key_gate(request, call_next):
     """If APP_API_KEY is set, require it on /api/* (except health). Blank = open (local dev)."""
-    if settings.app_api_key and request.url.path.startswith("/api"):
-        if request.headers.get("x-api-key") != settings.app_api_key:
+    if app_settings.app_api_key and request.url.path.startswith("/api"):
+        if request.headers.get("x-api-key") != app_settings.app_api_key:
             raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
     return await call_next(request)
 
@@ -67,14 +69,15 @@ def _rss_mb() -> int | None:
 @app.get("/health")
 async def health() -> dict:
     from .sheets import _google_creds_info
+    s = get_effective_settings()  # reflects Settings-screen DB overrides, not just env vars
     return {
         "status": "ok",
         "rss_mb": _rss_mb(),
         "version": __version__,
-        "blitz_configured": bool(settings.blitz_api_key),
-        "mv_configured": bool(settings.mv_api_key),
-        "google_sheets": bool(_google_creds_info()) and bool(settings.google_sheet_id),
-        "sheet_id_set": bool(settings.google_sheet_id),
+        "blitz_configured": bool(s.blitz_api_key),
+        "mv_configured": bool(s.mv_api_key),
+        "google_sheets": bool(_google_creds_info()) and bool(s.google_sheet_id),
+        "sheet_id_set": bool(s.google_sheet_id),
     }
 
 
@@ -95,5 +98,6 @@ app.include_router(lookups.router, dependencies=_authed)
 app.include_router(account.router, dependencies=_authed)
 app.include_router(estimate.router, dependencies=_authed)
 app.include_router(export.router, dependencies=_authed)
-# users.py already requires require_admin (a superset of get_current_user) on every route.
+# users.py / settings.py already require require_admin (a superset of get_current_user) on every route.
 app.include_router(users.router)
+app.include_router(settings.router)

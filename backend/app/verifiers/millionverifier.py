@@ -13,7 +13,7 @@ from typing import Optional
 
 import httpx
 
-from ..config import get_settings
+from ..config import get_effective_settings
 from .base import EmailVerifier
 
 _SEND_SAFE = "ok"
@@ -22,7 +22,7 @@ _SEND_SAFE = "ok"
 class MillionVerifier(EmailVerifier):
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None,
                  concurrency: int = 5):
-        s = get_settings()
+        s = get_effective_settings()
         self.api_key = api_key or s.mv_api_key
         self.base_url = (base_url or s.mv_base_url).rstrip("/") + "/"
         self._sem = asyncio.Semaphore(concurrency)

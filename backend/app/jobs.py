@@ -35,6 +35,17 @@ from .verifiers import get_verifier
 JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def _friendly_error(e: Exception) -> str:
+    """Plain-language failure message for the job card — no raw exception class names. Callers should
+    also `log.exception` the original error so the traceback isn't lost."""
+    if isinstance(e, (asyncio.TimeoutError, TimeoutError)):
+        return "Timed out talking to an upstream service (Blitz or the email verifier). Resume the run to pick up where it left off."
+    if isinstance(e, ConnectionError):
+        return "Lost connection to an upstream service. Resume the run to pick up where it left off."
+    msg = str(e).strip()
+    return f"Something went wrong while running this pull{f': {msg}' if msg else ''}. Resume the run to pick up where it left off."
+
 _REGISTRY: dict[str, dict] = {}
 
 # Auto-resume this many times before giving up on a run (crash-loop guard — see resume_pending).
@@ -463,8 +474,9 @@ class JobManager:
                 meta["status"] = "cancelled" if cancelled else "done"
                 meta["phase"] = "cancelled" if cancelled else "done"
             except Exception as e:  # noqa: BLE001 — surface loudly, never silent-empty
+                log.exception("run %s failed", job_id)
                 meta["status"] = "error"
-                meta["error"] = f"{type(e).__name__}: {e}"
+                meta["error"] = _friendly_error(e)
             finally:
                 _CANCEL.discard(job_id)               # clear the flag whatever the outcome
                 self._save(job_id)
@@ -555,7 +567,7 @@ class JobManager:
         Blitz's own search filters already did the matching — this is enrichment + audit, not a
         second local pass of fit-scoring."""
         meta = _REGISTRY[job_id]
-        mv = get_verifier(get_settings().email_verifier_provider)
+        mv = get_verifier()
         company_cache: dict[str, dict] = {}
         sem = asyncio.Semaphore(12)
 
@@ -827,7 +839,7 @@ class JobManager:
         Blitz + MV rate limiters) instead of one lead at a time."""
         if not sendable_leads:
             return
-        mv = get_verifier(get_settings().email_verifier_provider)
+        mv = get_verifier()
         seen: set[str] = set()
         sem = asyncio.Semaphore(COLLEAGUE_CONCURRENCY)   # bound peak memory (staff pages are large)
         try:

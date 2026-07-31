@@ -26,6 +26,15 @@ class Preset(Base):
     updated_at = Column(Float, default=time.time)
 
 
+class Setting(Base):
+    """Admin-configured fallback for env-var settings (Settings screen, Phase 4). Env vars always
+    win when non-blank — see config.get_effective_settings()."""
+    __tablename__ = "settings"
+    key = Column(String(100), primary_key=True)
+    value = Column(Text, default="")
+    updated_at = Column(Float, default=time.time)
+
+
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -155,6 +164,24 @@ def preset_delete(name: str) -> bool:
             return False
         s.delete(row)
         return True
+
+
+# ---------------------------------------------------------------- settings
+def setting_get_all() -> dict[str, str]:
+    with session() as s:
+        rows = s.execute(select(Setting)).scalars().all()
+        return {r.key: r.value or "" for r in rows}
+
+
+def settings_set_many(values: dict[str, str]) -> None:
+    with session() as s:
+        for key, value in values.items():
+            row = s.get(Setting, key)
+            if row:
+                row.value = value
+                row.updated_at = time.time()
+            else:
+                s.add(Setting(key=key, value=value, updated_at=time.time()))
 
 
 # ---------------------------------------------------------------- users & sessions

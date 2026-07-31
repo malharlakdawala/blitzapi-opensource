@@ -17,7 +17,7 @@ class _StubSettings:
 
 
 def test_get_verifier_defaults_to_noop_when_mv_key_unset(monkeypatch):
-    monkeypatch.setattr("app.verifiers.get_settings", lambda: _StubSettings())
+    monkeypatch.setattr("app.verifiers.get_effective_settings", lambda: _StubSettings())
     assert isinstance(get_verifier(), NoopVerifier)
     # jobs.py calls get_verifier(settings.email_verifier_provider) -- an empty string,
     # not None -- must resolve the same way.
@@ -27,8 +27,8 @@ def test_get_verifier_defaults_to_noop_when_mv_key_unset(monkeypatch):
 def test_get_verifier_picks_millionverifier_when_key_set(monkeypatch):
     stub = _StubSettings()
     stub.mv_api_key = "test-key"
-    monkeypatch.setattr("app.verifiers.get_settings", lambda: stub)
-    monkeypatch.setattr("app.verifiers.millionverifier.get_settings", lambda: stub)
+    monkeypatch.setattr("app.verifiers.get_effective_settings", lambda: stub)
+    monkeypatch.setattr("app.verifiers.millionverifier.get_effective_settings", lambda: stub)
     verifier = get_verifier()
     assert isinstance(verifier, MillionVerifier)
 
@@ -38,7 +38,7 @@ async def test_noop_verifier_makes_no_outbound_http_request(monkeypatch):
         raise AssertionError("NoopVerifier must never make an outbound HTTP request")
 
     monkeypatch.setattr(httpx.AsyncClient, "get", _boom)
-    monkeypatch.setattr("app.verifiers.get_settings", lambda: _StubSettings())
+    monkeypatch.setattr("app.verifiers.get_effective_settings", lambda: _StubSettings())
 
     verifier = get_verifier()
     result = await verifier.verify("someone@example.com")

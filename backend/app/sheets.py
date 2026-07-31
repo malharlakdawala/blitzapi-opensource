@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from .config import get_settings
+from .config import get_effective_settings
 from .enrich import company_slug, is_free_mail, is_non_company_domain, root_label
 from .models import COUNTRIES
 
@@ -382,7 +382,7 @@ def _google_creds_info() -> Optional[dict]:
       - the raw JSON content itself (Doppler / env-var friendly — store the whole JSON as one secret).
     Returns a valid creds dict, or None if not configured / still the placeholder.
     """
-    s = get_settings()
+    s = get_effective_settings()
     val = (s.google_service_account_json or "").strip()
     if not val:
         return None
@@ -407,5 +407,5 @@ def _google_creds_info() -> Optional[dict]:
 def make_output(run_id: str, spreadsheet_id: str = "", title: str = "", resume: bool = False):
     """Google Sheets if a real service-account credential is configured, else local .xlsx fallback."""
     if _google_creds_info() is not None:
-        return GoogleSheetsOutput(run_id, spreadsheet_id or get_settings().google_sheet_id, title, resume=resume)
+        return GoogleSheetsOutput(run_id, spreadsheet_id or get_effective_settings().google_sheet_id, title, resume=resume)
     return LocalXlsxOutput(run_id)

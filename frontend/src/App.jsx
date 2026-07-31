@@ -3,7 +3,7 @@ import { api, downloadGet } from "./api.js";
 import { toast, Toaster, cleanErr } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import Sec from "./Sec.jsx";
-import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview } from "./modes.jsx";
+import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview, RunLeadsTable } from "./modes.jsx";
 
 const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
 const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -48,7 +48,7 @@ const empty = {
   domains: [], company_urls: [], only_current_role: true,
 };
 
-export default function App({ user, onLogout, onOpenAdmin }) {
+export default function App({ user, onLogout, onOpenAdmin, onOpenSettings }) {
   // Restore the last filter set so a browser refresh doesn't wipe titles/location/etc. (a refresh to
   // clear the domain boxes would otherwise lose everything). Merged over `empty` so new fields default.
   const [f, setF] = useState(() => {
@@ -59,91 +59,22 @@ export default function App({ user, onLogout, onOpenAdmin }) {
   const [goal, setGoal] = useState(100);
   const [maxPerCompany, setMaxPerCompany] = useState(0);   // 0 = unlimited (no per-company cap)
   const [campaign, setCampaign] = useState("");
-  const [client, setClient] = useState("");
-  const [clients, setClients] = useState([]);
-  const [clientHint, setClientHint] = useState("");
   const [dncOpen, setDncOpen] = useState(false);
   const [dnc, setDnc] = useState({ emails: [], domains: [] });
   const [dncInput, setDncInput] = useState("");
-  const [manageOpen, setManageOpen] = useState(false);
-  const [newClientName, setNewClientName] = useState("");
-  const addClientInline = () => run("client", async () => {
-    const n = newClientName.trim();
-    if (!n) return;
-    await api.createClient(n); await loadClients(); setNewClientName("");
-    toast(`Client "${n}" added`, "success");
-  });
-  const deleteClientFn = (name) => run("client", async () => {
-    if (!window.confirm(`Remove client "${name}"? Its do-not-contact list is deleted too. (Used-lead history is kept.)`)) return;
-    await api.deleteClient(name); await loadClients();
-    if (client === name) setClient("");
-    toast(`Client "${name}" removed`, "info");
-  });
-  const [editClient, setEditClient] = useState(null);   // client name being renamed
-  const [editName, setEditName] = useState("");
-  const renameClientFn = () => run("client", async () => {
-    const nn = editName.trim();
-    if (!nn) return;
-    if (nn === editClient) { setEditClient(null); return; }
-    const r = await api.renameClient(editClient, nn);
-    if (r.error) { toast(r.error, "error"); return; }
-    await loadClients();
-    if (client === editClient) setClient(nn);
-    setEditClient(null); toast(`Renamed to "${nn}"`, "success");
-  });
-  const loadClients = () => api.clients().then((r) => setClients((r.clients || []).map((c) => c.name))).catch(() => {});
-  const [blkConn, setBlkConn] = useState({ sheet: "", tab: "" });   // pending picker selection
-  const [blkSaved, setBlkSaved] = useState("");                     // tab actually connected (server-side); "" = none
-  const [blkPreview, setBlkPreview] = useState(null);   // { ok, count, emails, sample, error }
-  const [blkTabs, setBlkTabs] = useState(null);         // null=not loaded yet, []=loaded/empty
-  const [blkTabsErr, setBlkTabsErr] = useState("");
-  // Load the tab names for the sheet the user has entered (blank = the shared block-list sheet) so
-  // the picker is a real dropdown, not a guess-the-name text box.
-  const loadBlkTabs = (sheet) => run("blktabs", async () => {
-    setBlkTabsErr(""); setBlkTabs(null);
-    try {
-      const r = await api.blocklists(sheet || "");
-      if (!r.configured) { setBlkTabsErr("Google service account not configured."); setBlkTabs([]); return; }
-      setBlkTabs(r.tabs || []);
-      if (!(r.tabs || []).length) setBlkTabsErr("No tabs found in that sheet (check the link / sharing).");
-    } catch (e) { setBlkTabsErr("Couldn't open that sheet — check the link and that it's shared."); setBlkTabs([]); }
-  });
   const openDnc = () => run("dnc", async () => {
-    if (!client) { setClientHint("Pick a client first — the DNC list is per client."); return; }
-    setDnc(await api.getDnc(client));
-    let conn = { sheet: "", tab: "" };
-    try { conn = await api.getClientBlocklist(client); } catch { /* none */ }
-    setBlkConn(conn); setBlkSaved(conn.tab || ""); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr(""); setDncOpen(true);
-    if (conn.tab) {
-      // already connected — fill the count/preview in the background (validate, don't re-store)
-      api.setClientBlocklist(client, conn.sheet, conn.tab).then((r) => setBlkPreview(r)).catch(() => {});
-    } else {
-      loadBlkTabs("");   // pre-load the shared sheet's tabs so the dropdown is ready immediately
-    }
-  });
-  // Explicit connect — only fires on button click; picking a tab in the dropdown never submits.
-  const connectBlk = () => run("blk", async () => {
-    if (!blkConn.tab.trim()) return;
-    const r = await api.setClientBlocklist(client, blkConn.sheet, blkConn.tab);
-    setBlkPreview(r);
-    if (r.ok) { setBlkSaved(blkConn.tab); toast(`Connected — ${r.count.toLocaleString()} domains${r.emails ? ` + ${r.emails} emails` : ""} from "${blkConn.tab}"`, "success"); }
-    else toast(r.error || "Couldn't connect to that tab", "error");
-  });
-  const disconnectBlk = () => run("blk", async () => {
-    await api.setClientBlocklist(client, "", "");
-    setBlkConn({ sheet: "", tab: "" }); setBlkSaved(""); setBlkPreview(null); setBlkTabs(null); setBlkTabsErr("");
-    loadBlkTabs("");
-    toast("Block-list sheet disconnected", "info");
+    setDnc(await api.getDnc());
+    setDncOpen(true);
   });
   const addDnc = () => run("dnc", async () => {
     if (!dncInput.trim()) return;
-    const d = await api.addDnc(client, splitList(dncInput)); setDnc(d); setDncInput("");
-    toast(`DNC updated — ${d.emails.length} emails · ${d.domains.length} domains`, "success");
+    const d = await api.addDnc(splitList(dncInput)); setDnc(d); setDncInput("");
+    toast(`Suppression list updated — ${d.emails.length} emails · ${d.domains.length} domains`, "success");
   });
   const clearDnc = () => run("dnc", async () => {
-    if (!window.confirm(`Clear the entire DNC list for ${client}?`)) return;
-    setDnc(await api.clearDnc(client));
-    toast("DNC list cleared", "success");
+    if (!window.confirm("Clear the entire suppression list?")) return;
+    setDnc(await api.clearDnc());
+    toast("Suppression list cleared", "success");
   });
   const [health, setHealth] = useState(null);
   const [waking, setWaking] = useState(false);
@@ -154,6 +85,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
   const [waterfallSeed, setWaterfallSeed] = useState([]);   // Companies → Waterfall handoff
   const [indWarn, setIndWarn] = useState([]);   // industry values that won't map to Blitz (live)
   const [runs, setRuns] = useState([]);
+  const [viewLeadsRun, setViewLeadsRun] = useState(null);   // job id whose in-app leads table is expanded
   const loadRuns = () => api.listJobs().then((r) => setRuns(r.jobs || [])).catch(() => {});
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
@@ -166,16 +98,6 @@ export default function App({ user, onLogout, onOpenAdmin }) {
   const [modalPick, setModalPick] = useState([]);       // domains ticked inside the review modal (temp)
   const [unresolved, setUnresolved] = useState([]);
   const [resolveInfo, setResolveInfo] = useState(null);   // structured resolve summary { matched, total, byDomain, byName }
-  const [blk, setBlk] = useState({ configured: false, tabs: [] });
-  const [selBlk, setSelBlk] = useState([]);
-  const [blkLoaded, setBlkLoaded] = useState(null);   // # domains loaded for the selected tabs (verify it works)
-  useEffect(() => {
-    if (!selBlk.length) { setBlkLoaded(null); return; }
-    let alive = true;
-    setBlkLoaded("…");
-    api.blocklistPreview(selBlk).then((r) => alive && setBlkLoaded(r.count)).catch(() => alive && setBlkLoaded(null));
-    return () => { alive = false; };
-  }, [selBlk]);
   const [adv, setAdv] = useState(false);
   const [forcefit, setForcefit] = useState([]);
   const [spMap, setSpMap] = useState("");
@@ -220,9 +142,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
       }
       if (!cancelled) { setWaking(false); setErr("Backend not reachable at " + (import.meta.env.VITE_API_BASE || "http://localhost:8000") + " — it may still be starting; refresh in a minute."); }
     })();
-    api.blocklists().then(setBlk).catch(() => {});
     loadRuns();
-    loadClients();
     api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
     // Re-attach the run window only to a run THIS browser started (saved in localStorage) — so a pull
     // that someone else kicked off on the shared backend doesn't pop up on your screen unprompted.
@@ -375,7 +295,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
     const { job_id } = await api.startJob({
       filters: buildFilters(), goal: g, campaign_name: campaign,
       max_per_company: Number(maxPerCompany) || 0,
-      client, client_blocklists: selBlk, enrich_colleagues: true,
+      enrich_colleagues: true,
       reveal_emails: true, enrich_company: enrichCompany,   // always on — verified email is the core deliverable
       forcefit_industries: forcefit, social_proof_map: parseSpMap(spMap), social_proof_fallback: spFallback,
       enrich_phones: enrichPhones, enforce_tenure: enforceTenure, tenure_max_days: Number(tenureDays) || 365,
@@ -464,20 +384,12 @@ export default function App({ user, onLogout, onOpenAdmin }) {
       <header>
         <div className="brand">⚡ ICP Prospector <span>Sales Boutique</span></div>
         <div className="topfields">
-          <span className="clientwrap">
-            <select className="clientsel" value={client} title="Active client — DNC + used-lead memory are tracked per client"
-              onChange={(e) => { const v = e.target.value; setClientHint(""); if (v === "__manage") { setNewClientName(""); setEditClient(null); setManageOpen(true); } else setClient(v); }}>
-              <option value="">No client</option>
-              {clients.map((c) => <option key={c} value={c}>{c}</option>)}
-              {client && !clients.includes(client) && <option value={client}>{client}</option>}
-              <option disabled>──────────</option>
-              <option value="__manage">⚙ Manage clients…</option>
-            </select>
-            <button className="ghost sm" onClick={openDnc} title="Manage this client's do-not-contact list">🚫 DNC</button>
-            {clientHint && <div className="field-hint">{clientHint}</div>}
-          </span>
+          <button className="ghost sm" onClick={openDnc} title="Manage the shared do-not-contact list">🚫 Suppression list</button>
           <input placeholder="Campaign name" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
           <CreditsBadge />
+          {user?.role === "admin" && (
+            <button className="ghost sm" onClick={onOpenSettings} title="Configure Blitz API key, email verifier, Google Sheets">⚙ Settings</button>
+          )}
           {user?.role === "admin" && (
             <button className="ghost sm" onClick={onOpenAdmin} title="Manage user accounts">👤 Admin</button>
           )}
@@ -500,7 +412,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
       <div className="body">
         {tab === "people" && <aside className="filters">
           <div className="presetbar">
-            <label className="presetlbl">Saved ICP presets</label>
+            <label className="presetlbl">Saved Search</label>
             <div className="presetrow">
               <select value={selectedPreset} onChange={(e) => { setSelectedPreset(e.target.value); setPresetHint(""); }}>
                 <option value="">— Load a preset —</option>
@@ -509,7 +421,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
               <button className="ghost sm" disabled={busy || !selectedPreset} onClick={() => loadPreset(selectedPreset)}>Load</button>
             </div>
             <div className="presetrow">
-              <input placeholder="Name this ICP, e.g. Client A CMOs" value={presetName} onChange={(e) => { setPresetName(e.target.value); setPresetHint(""); }} />
+              <input placeholder="Name this search, e.g. SaaS CMOs" value={presetName} onChange={(e) => { setPresetName(e.target.value); setPresetHint(""); }} />
               <button className="ghost sm" disabled={busy} onClick={savePreset}>Save</button>
             </div>
             <button type="button" className="preset-link" disabled={busy} onClick={() => deletePreset(selectedPreset)}>
@@ -712,7 +624,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
             <label className="check"><input type="checkbox" checked readOnly disabled /> Enrich verified emails <span className="hint">always on — the core deliverable (Blitz reveal + verify)</span></label>
             <label className="check"><input type="checkbox" checked={enrichCompany} onChange={(e) => setEnrichCompany(e.target.checked)} /> Add industry + exact company size <span className="hint">~1 credit per unique company, cached</span></label>
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
-            <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used for this client</label>
+            <label className="check"><input type="checkbox" checked={skipUsed} onChange={(e) => setSkipUsed(e.target.checked)} /> Skip leads already used</label>
             <div className="hint">Unchecked: previously used leads are still exported but tagged in the <code>used_in</code> column with the campaign they were used in.</div>
             <label className="check"><input type="checkbox" checked={enforceTenure} onChange={(e) => setEnforceTenure(e.target.checked)} /> New in role <span className="hint">only include leads who started their CURRENT role within the last N days — Blitz has no server-side filter for this, so it's checked here per-lead; leads with no start date on file go to a “Needs Tenure Confirmation” tab instead of being dropped</span></label>
             {enforceTenure && (
@@ -728,18 +640,6 @@ export default function App({ user, onLogout, onOpenAdmin }) {
             <input placeholder="optional — used when a lead's industry has no specific proof" value={spFallback} onChange={(e) => setSpFallback(e.target.value)} />
           </Sec>
 
-          <Sec title="🚫 Blocklist" note={selBlk.length > 0 ? `${selBlk.length} selected` : ""}>
-            {!blk.configured && <div className="muted">Add the Google service account (and share the blocklist sheet with it) to load client blocklist tabs.</div>}
-            {blk.configured && blk.tabs.length === 0 && <div className="muted">No client tabs found in the blocklist sheet.</div>}
-            <div className="chips">{blk.tabs.map((t) => (
-              <button key={t} className={selBlk.includes(t) ? "chip on" : "chip"} onClick={() => setSelBlk(toggle(selBlk, t))}>{t}</button>
-            ))}</div>
-            {blkLoaded != null && (
-              <div className="okmsg">✓ {blkLoaded === "…" ? "loading…" : `${Number(blkLoaded).toLocaleString()} blocked domain${blkLoaded === 1 ? "" : "s"} loaded`} from {selBlk.length} tab{selBlk.length === 1 ? "" : "s"} — companies matching these are dropped in the pull.</div>
-            )}
-            {blk.tabs.length > 0 && <div className="muted">Matched by company domain (exact) and dropped before spending credits.</div>}
-            {blk.tabs.length > 0 && <div className="hint">Applied per-lead at Preview / Pull — Blitz can't exclude companies server-side, so <b>TAM won't change</b>. Blocked ones show in Preview (“N blocked”) and the <b>Dropped: blocklist</b> tile.</div>}
-          </Sec>
         </aside>}
 
         {(tab === "people" || tab === "pulls") && (
@@ -788,7 +688,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
           {job && (
             <div className={`card jobcard ${job.status === "done" ? "done" : job.status === "error" ? "errored" : ""}`}>
               <div className="jobhdr" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span>Pull <code>{job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</span>
+                <span>Pull <code>{job.campaign || job.id}</code> — <b>{job.status}</b>{job.phase && ` · ${job.phase}`}</span>
                 {["done", "cancelled", "error"].includes(job.status) && (
                   <button className="ghost sm" title="Dismiss this report (it stays in the Pulls tab)"
                     onClick={() => { setJob(null); try { localStorage.removeItem("activeJobId"); } catch { /* private mode */ } }}>✕ Dismiss</button>
@@ -841,9 +741,13 @@ export default function App({ user, onLogout, onOpenAdmin }) {
               {["done", "cancelled", "error"].includes(job.status) && (
                 <div className="loc">
                   <button className="ghost sm" onClick={() => run("dl", () => downloadGet(`/api/jobs/${job.id}/export.xlsx`, `leads-${job.campaign || job.id.slice(0, 8)}.xlsx`))}>⬇ Download this run's workbook</button>
+                  <button className="ghost sm" onClick={() => setViewLeadsRun(viewLeadsRun === job.id ? null : job.id)}>
+                    {viewLeadsRun === job.id ? "Hide leads" : "👁 View leads"}
+                  </button>
                   <span className="hint">keep a copy — the Google Sheet holds only the latest run</span>
                 </div>
               )}
+              {viewLeadsRun === job.id && <RunLeadsTable jobId={job.id} />}
             </div>
           )}
 
@@ -875,7 +779,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
           )}
           */}
 
-          <PeoplePreview ref={previewRef} buildFilters={buildFilters} client={client} />
+          <PeoplePreview ref={previewRef} buildFilters={buildFilters} />
 
           {!tam && !job && <div className="empty">Set your filters on the left, then:<br /><b>📊 Check TAM</b> = how many people match · <b>🔎 Preview matches</b> = see a live sample · <b>🚀 Run pull</b> = collect, verify &amp; export them all.</div>}
           </>)}
@@ -895,7 +799,8 @@ export default function App({ user, onLogout, onOpenAdmin }) {
                     const live = ["queued", "running", "cancelling"].includes(r.status);
                     const resumable = ["error", "cancelled", "paused"].includes(r.status);
                     return (
-                      <tr key={r.id}>
+                      <React.Fragment key={r.id}>
+                      <tr>
                         <td>{when}</td>
                         <td>{r.campaign || <code>{r.id}</code>}</td>
                         <td><span className={`pill ${r.status === "done" ? "passed" : r.status === "error" ? "failed" : "manual_review"}`}>{r.status}</span></td>
@@ -906,10 +811,17 @@ export default function App({ user, onLogout, onOpenAdmin }) {
                         <td className="rowactions">
                           <button className="ghost sm" title="Download this run's full workbook (survives sheet overwrites)"
                             onClick={() => run("dl-" + r.id, () => downloadGet(`/api/jobs/${r.id}/export.xlsx`, `leads-${r.campaign || r.id.slice(0, 8)}.xlsx`))}>⬇ Workbook</button>
+                          <button className="ghost sm" onClick={() => setViewLeadsRun(viewLeadsRun === r.id ? null : r.id)}>
+                            {viewLeadsRun === r.id ? "Hide leads" : "👁 Leads"}
+                          </button>
                           {live && <button className="ghost sm" onClick={() => run("cx-" + r.id, async () => { await api.cancelJob(r.id); await loadRuns(); })}>Cancel</button>}
                           {resumable && <button className="ghost sm" onClick={() => run("rs-" + r.id, async () => { await api.resumeJob(r.id); await loadRuns(); })}>Resume</button>}
                         </td>
                       </tr>
+                      {viewLeadsRun === r.id && (
+                        <tr><td colSpan={8}><RunLeadsTable jobId={r.id} /></td></tr>
+                      )}
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
@@ -924,7 +836,7 @@ export default function App({ user, onLogout, onOpenAdmin }) {
           <CompaniesTab enums={enums} countryOpts={countryOpts}
             onSendToWaterfall={(urls) => { setWaterfallSeed(urls); setTab("waterfall"); }} />
         )}
-        {tab === "staff" && <StaffTab enums={enums} countryOpts={countryOpts} client={client} />}
+        {tab === "staff" && <StaffTab enums={enums} countryOpts={countryOpts} />}
         {tab === "waterfall" && <WaterfallTab seed={waterfallSeed} />}
         {tab === "lookups" && <LookupsTab />}
       </div>
@@ -933,63 +845,15 @@ export default function App({ user, onLogout, onOpenAdmin }) {
         <div className="modal-back" onClick={() => setDncOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-hd">
-              <b>🚫 Do-not-contact — {client}</b>
+              <b>🚫 Suppression list</b>
               <button className="ghost sm" onClick={() => setDncOpen(false)}>Close ✕</button>
             </div>
-            <p className="muted">Hard exclusion for this client. Blocked domains are dropped before spending credits; blocked emails are removed after enrichment. Never exported.</p>
+            <p className="muted">Shared across this deployment. Blocked domains are dropped before spending credits; blocked emails are removed after enrichment. Never exported.</p>
 
-            {/* Block-list sheet connection — status card at the top */}
-            {(blkSaved) ? (
-              <div className="conn-card connected">
-                <div className="conn-head">
-                  <span className="conn-tick">✓</span>
-                  <div style={{ flex: 1 }}>
-                    <div className="conn-title">Connected to block-list tab “{blkSaved}”</div>
-                    <div className="conn-sub">{blkPreview?.ok ? <><b>{blkPreview.count.toLocaleString()}</b> domains{blkPreview.emails ? <> + <b>{blkPreview.emails}</b> emails</> : ""} — applied automatically on every run</> : "Loading domains…"}</div>
-                  </div>
-                  <button className="ghost sm" onClick={disconnectBlk} disabled={busy === "blk"}>Disconnect</button>
-                </div>
-                {blkPreview?.sample?.length > 0 && <div className="conn-sample">First few: {blkPreview.sample.join(" · ")}</div>}
-                {blkPreview && !blkPreview.ok && <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>}
-              </div>
-            ) : (
-              <div className="conn-card">
-                <div className="conn-title">🔗 Connect to a block-list sheet</div>
-                <div className="conn-sub">Pick the tab for this client — its domains &amp; blocked emails load automatically on every run (matches columns C–G, any format).</div>
-
-                <label className="conn-lbl">Sheet</label>
-                <div className="conn-field">
-                  <input className="conn-input" value={blkConn.sheet}
-                    onChange={(e) => setBlkConn({ ...blkConn, sheet: e.target.value, tab: "" })}
-                    placeholder="Paste a Sheets link — or leave blank for the shared block-list sheet" style={{ flex: 1 }} />
-                  <button className="ghost sm" disabled={busy === "blktabs"} onClick={() => loadBlkTabs(blkConn.sheet)}
-                    title="Load the tabs in this sheet">{busy === "blktabs" ? "Loading…" : "↻ Load tabs"}</button>
-                </div>
-
-                <label className="conn-lbl">Tab</label>
-                <div className="conn-field">
-                  <div className="conn-select-wrap" style={{ flex: 1 }}>
-                    <select className="conn-select" value={blkConn.tab} disabled={busy === "blktabs" || !(blkTabs && blkTabs.length)}
-                      onChange={(e) => setBlkConn({ ...blkConn, tab: e.target.value })}>
-                      <option value="">{busy === "blktabs" ? "Loading tabs…" : (blkTabs && blkTabs.length ? "Select a tab…" : "No tabs loaded")}</option>
-                      {(blkTabs || []).map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </div>
-                  <button className="primary" disabled={busy === "blk" || !blkConn.tab.trim()} onClick={connectBlk}>
-                    {busy === "blk" ? "Connecting…" : "Connect"}
-                  </button>
-                </div>
-                {blkTabs && blkTabs.length > 0 && <div className="conn-hint">{blkTabs.length} tab{blkTabs.length === 1 ? "" : "s"} in this sheet</div>}
-                {blkTabsErr && <div className="warn" style={{ marginTop: 6 }}>{blkTabsErr}</div>}
-                {blkPreview && !blkPreview.ok && <div className="warn" style={{ marginTop: 6 }}>{blkPreview.error}</div>}
-              </div>
-            )}
-
-            <div className="grouphdr" style={{ marginTop: 16 }}>Manually blocked <span className="hint">on top of the connected sheet</span></div>
             <textarea rows={2} value={dncInput} onChange={(e) => setDncInput(e.target.value)} placeholder="jane@acme.com, acme.com, competitor.com — comma / newline separated" />
             <div className="row" style={{ marginTop: 8 }}>
               <button className="primary" disabled={busy === "dnc" || !dncInput.trim()} onClick={addDnc}>Add</button>
-              {(dnc.emails.length + dnc.domains.length) > 0 && <button className="ghost sm" onClick={clearDnc}>Clear manual list</button>}
+              {(dnc.emails.length + dnc.domains.length) > 0 && <button className="ghost sm" onClick={clearDnc}>Clear list</button>}
             </div>
             <div className="dnc-cols">
               <div>
@@ -1001,54 +865,6 @@ export default function App({ user, onLogout, onOpenAdmin }) {
                 {dnc.domains.length === 0 ? <div className="muted">none added</div> : dnc.domains.map((d) => <div key={d} className="dnc-row">{d}</div>)}
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {manageOpen && (
-        <div className="modal-back" onClick={() => setManageOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-hd">
-              <b>⚙ Manage clients</b>
-              <button className="ghost sm" onClick={() => setManageOpen(false)}>Close ✕</button>
-            </div>
-            <p className="muted">Each client keeps its own do-not-contact list and used-lead memory. Removing a client deletes its DNC list (used-lead history is kept).</p>
-            <label>Add a client</label>
-            <div className="row">
-              <input placeholder="e.g. Sales Boutique" value={newClientName}
-                onChange={(e) => setNewClientName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") addClientInline(); }} style={{ flex: 1 }} />
-              <button className="primary" disabled={busy === "client" || !newClientName.trim()} onClick={addClientInline}>Add</button>
-            </div>
-            <div className="grouphdr" style={{ marginTop: 16 }}>Current clients ({clients.length})</div>
-            {clients.length === 0 ? <div className="muted">No clients yet.</div> : (
-              <div className="client-list">
-                {clients.map((c) => (
-                  <div key={c} className="client-row">
-                    {editClient === c ? (
-                      <>
-                        <input value={editName} autoFocus onChange={(e) => setEditName(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter") renameClientFn(); if (e.key === "Escape") setEditClient(null); }} style={{ flex: 1 }} />
-                        <button className="primary sm" disabled={busy === "client"} onClick={renameClientFn}>Save</button>
-                        <button className="ghost sm" onClick={() => setEditClient(null)}>Cancel</button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="client-id">
-                          <span className="client-av">{c.trim().charAt(0).toUpperCase() || "?"}</span>
-                          <span className="client-nm">{c}</span>
-                          {client === c && <span className="client-active">active</span>}
-                        </span>
-                        <span className="row">
-                          <button className="ghost sm" onClick={() => { setEditClient(c); setEditName(c); }} title="Rename">✏️ Edit</button>
-                          <button className="ghost sm" disabled={busy === "client"} onClick={() => deleteClientFn(c)} title="Remove client">🗑 Remove</button>
-                        </span>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}

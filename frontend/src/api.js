@@ -20,8 +20,6 @@ async function req(path, method = "GET", body) {
 export const api = {
   health: () => req("/health"),
   enums: () => req("/api/enums"),
-  blocklists: (sheet = "") => req(`/api/blocklists${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ""}`),
-  blocklistPreview: (tabs) => req("/api/blocklists/preview", "POST", { tabs }),
   parse: (text) => req("/api/parse", "POST", { text }),
   count: (filters) => req("/api/count", "POST", filters),
   validateIndustries: (values) => req("/api/industries/validate", "POST", values),
@@ -36,15 +34,15 @@ export const api = {
   savePreset: (n, filters) => req(`/api/presets?name=${encodeURIComponent(n)}`, "PUT", filters),
   deletePreset: (n) => req(`/api/presets?name=${encodeURIComponent(n)}`, "DELETE"),
   resolveDomains: (domains) => req("/api/domains/resolve", "POST", { domains }),
-  clients: () => req("/api/clients"),
-  createClient: (name) => req("/api/clients", "POST", { name }),
-  deleteClient: (name) => req(`/api/clients/${encodeURIComponent(name)}`, "DELETE"),
-  renameClient: (oldName, name) => req(`/api/clients/${encodeURIComponent(oldName)}`, "PUT", { name }),
-  getDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`),
-  addDnc: (c, entries) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "POST", { entries }),
-  clearDnc: (c) => req(`/api/clients/${encodeURIComponent(c)}/dnc`, "DELETE"),
-  getClientBlocklist: (c) => req(`/api/clients/${encodeURIComponent(c)}/blocklist`),
-  setClientBlocklist: (c, sheet, tab) => req(`/api/clients/${encodeURIComponent(c)}/blocklist`, "POST", { sheet, tab }),
+  // ---- suppression (global do-not-contact list — one shared list per deployment) ----
+  getDnc: () => req("/api/suppression"),
+  addDnc: (entries) => req("/api/suppression", "POST", { entries }),
+  clearDnc: () => req("/api/suppression", "DELETE"),
+  // ---- jobs: in-app leads table ----
+  jobLeads: (id, offset = 0, limit = 100) => req(`/api/jobs/${id}/leads?offset=${offset}&limit=${limit}`),
+  // ---- admin: runtime settings ----
+  getSettings: () => req("/api/settings"),
+  updateSettings: (values) => req("/api/settings", "POST", values),
   // ---- feature-parity additions ----
   account: () => req("/api/account"),
   searchCompanies: (filters, limit = 25) => req(`/api/search/companies?limit=${limit}`, "POST", filters),

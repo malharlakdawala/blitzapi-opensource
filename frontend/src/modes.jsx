@@ -138,7 +138,7 @@ const PREVIEW_EXPORT_COLS = [
   "linkedin_url", "company_linkedin_url", "headline", "icp_status",
 ];
 
-export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilters, client }, ref) {
+export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilters }, ref) {
   const { busy, err, run } = useRun();
   const [rows, setRows] = useState([]);
   const [limit, setLimit] = useState(25);
@@ -161,15 +161,13 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
     const res = await api.search(buildFilters(), lim);
     let leads = norm(res.leads);
     let blk = 0;
-    if (client) {              // apply the client's DNC domains to the preview too
-      try {
-        const d = await api.getDnc(client);
-        const dom = new Set((d.domains || []).map((x) => String(x).toLowerCase()));
-        const before = leads.length;
-        leads = leads.filter((l) => !dom.has(String(l.company_domain || "").toLowerCase()));
-        blk = before - leads.length;
-      } catch { /* DNC fetch failed — show all rather than hide */ }
-    }
+    try {                      // apply the shared suppression list's domains to the preview too
+      const d = await api.getDnc();
+      const dom = new Set((d.domains || []).map((x) => String(x).toLowerCase()));
+      const before = leads.length;
+      leads = leads.filter((l) => !dom.has(String(l.company_domain || "").toLowerCase()));
+      blk = before - leads.length;
+    } catch { /* suppression fetch failed — show all rather than hide */ }
     const tot = res.total_results || 0;
     setRows(leads); setTotal(tot); setBlocked(blk);
     const withEmail = leads.filter((l) => l.email).length;
@@ -431,7 +429,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
 }
 
 // ---------------------------------------------------------------- Company Staff
-export function StaffTab({ enums, countryOpts, client }) {
+export function StaffTab({ enums, countryOpts }) {
   const { busy, err, run } = useRun();
   const [company, setCompany] = useState([]);   // single-value CHIP (URL or domain), not free text
   const cv = (company[0] || "").trim();           // the current company value
@@ -462,16 +460,16 @@ export function StaffTab({ enums, countryOpts, client }) {
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
   const fetchPage = (p, append = false) => run(async () => {
-    // DNC pre-check: if this company's domain is on the client's do-not-contact list, block the search.
-    if (client && !cv.startsWith("http") && cv) {
+    // Suppression pre-check: if this company's domain is on the shared do-not-contact list, block the search.
+    if (!cv.startsWith("http") && cv) {
       const dom = cv.toLowerCase();
       try {
-        const d = await api.getDnc(client);
+        const d = await api.getDnc();
         if ((d.domains || []).map((x) => String(x).toLowerCase()).includes(dom)) {
-          toast(`${dom} is on ${client}'s do-not-contact list — search blocked.`, "error");
+          toast(`${dom} is on the do-not-contact list — search blocked.`, "error");
           return;
         }
-      } catch { /* DNC unavailable — proceed */ }
+      } catch { /* suppression list unavailable — proceed */ }
     }
     const r = await api.employeeFinder({
       company_linkedin_url: cv.startsWith("http") ? cv : "",
@@ -678,6 +676,51 @@ export function LookupsTab() {
       <div className="lookup-grid">
         {LOOKUP_CARDS.map((c) => <LookupCard key={c.title} card={c} />)}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Pulls: in-app leads table
+// Browse a run's routed leads (GET /api/jobs/{id}/leads) without downloading the workbook — the
+// rows are already mapped to the export's canonical column names.
+const RUN_LEADS_COLS = [
+  { key: "First Name", label: "First" }, { key: "Last Name", label: "Last" },
+  { key: "Title", label: "Title" }, { key: "Company Name", label: "Company" },
+  { key: "Email", label: "Email" }, { key: "Phone Number", label: "Phone" },
+  { key: "Location", label: "Location" },
+  { key: "_tab", label: "Bucket", pill: true, pillClass: (v) => (v === "Sendable" ? "passed" : "manual_review") },
+  { key: "Person Linkedin Url", label: "LinkedIn", link: true },
+];
+const RUN_LEADS_PAGE = 100;
+
+export function RunLeadsTable({ jobId }) {
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const load = (offset) => {
+    setBusy(true); setErr("");
+    api.jobLeads(jobId, offset, RUN_LEADS_PAGE)
+      .then((r) => { setTotal(r.total); setRows((prev) => (offset === 0 ? r.leads : [...prev, ...r.leads])); })
+      .catch((e) => setErr(cleanErr(e)))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => { load(0); }, [jobId]);
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      {err && <div className="err">{err}</div>}
+      <ResultsTable title="Leads" columns={RUN_LEADS_COLS} rows={rows} busy={busy}
+        empty="No leads yet — check back once the pull has delivered some."
+        toolbar={<>
+          {rows.length < total && (
+            <button className="ghost sm" disabled={busy} onClick={() => load(rows.length)}>
+              {busy ? "Loading…" : `Load more (${rows.length}/${total})`}
+            </button>
+          )}
+          <ExportBtns rows={rows} cols={RUN_LEADS_COLS.map((c) => c.key)} tab="run-leads" />
+        </>} />
     </div>
   );
 }

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ..config import get_settings
+from ..config import get_effective_settings
 from .base import EmailVerifier
 from .millionverifier import MillionVerifier
 from .noop import NoopVerifier
@@ -21,7 +21,7 @@ _REGISTRY: dict[str, type[EmailVerifier]] = {
 
 
 def get_verifier(name: Optional[str] = None) -> EmailVerifier:
-    s = get_settings()
+    s = get_effective_settings()
     resolved = (name or s.email_verifier_provider or "").strip().lower()
     if not resolved:
         resolved = "millionverifier" if s.mv_api_key else "none"

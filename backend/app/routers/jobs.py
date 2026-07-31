@@ -103,6 +103,15 @@ async def job_crumbs(job_id: str, tail: int = 60) -> dict:
     return {"job_id": job_id, "crumbs": lines[-tail:]}
 
 
+@router.get("/{job_id}/leads")
+async def job_leads(job_id: str, offset: int = 0, limit: int = 100) -> dict:
+    """A page of this run's routed leads, for the in-app results table in the Pulls tab (the durable
+    per-run workbook download covers the "keep a copy" case; this is for browsing without one)."""
+    limit = max(1, min(limit, 500))
+    rows = _load_run_leads(job_id)
+    return {"total": len(rows), "offset": offset, "leads": rows[offset:offset + limit]}
+
+
 @router.get("/{job_id}/export.xlsx")
 async def export_run_xlsx(job_id: str):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being

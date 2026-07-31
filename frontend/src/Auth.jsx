@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { toast, Toaster, cleanErr } from "./toast.jsx";
 import App from "./App.jsx";
 import AdminPanel from "./AdminPanel.jsx";
+import Settings from "./Settings.jsx";
 
 function LoginCard({ mode, onSubmit, busy, error }) {
   const [username, setUsername] = useState("");
@@ -41,6 +42,7 @@ export default function AuthGate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [adminOpen, setAdminOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -81,6 +83,7 @@ export default function AuthGate() {
     }
     setUser(null);
     setAdminOpen(false);
+    setSettingsOpen(false);
     setStatus("login");
   };
 
@@ -99,8 +102,9 @@ export default function AuthGate() {
 
   return (
     <>
-      <App user={user} onLogout={logout} onOpenAdmin={() => setAdminOpen(true)} />
+      <App user={user} onLogout={logout} onOpenAdmin={() => setAdminOpen(true)} onOpenSettings={() => setSettingsOpen(true)} />
       {adminOpen && <AdminPanel onClose={() => setAdminOpen(false)} />}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
     </>
   );
 }
