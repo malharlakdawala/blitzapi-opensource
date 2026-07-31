@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # MillionVerifier (optional — email verification degrades to unknown/not-sendable without it)
     mv_api_key: str = ""
     mv_base_url: str = "https://api.millionverifier.com/api/v3/"
+    # Verifier provider registry key ("millionverifier" | "none"). Blank defers to
+    # "millionverifier" if MV_API_KEY is set, else "none" — see app/verifiers/__init__.py.
+    email_verifier_provider: str = ""
 
     # Google Sheets (optional — degrades to a local .xlsx export without it)
     google_service_account_json: str = "./google_service_account.json"

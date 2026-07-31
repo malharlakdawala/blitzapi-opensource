@@ -15,8 +15,8 @@ from typing import Optional
 
 from .blitz import BlitzClient
 from .enrich import domain_match, sendable
-from .millionverifier import MillionVerifier
 from .models import CompanyFilter, PersonFilter, SearchFilter
+from .verifiers.base import EmailVerifier
 
 # lower index = more senior
 LEVEL_ORDER = ["C-Team", "VP", "Director", "Manager", "Staff", "Other"]
@@ -123,7 +123,7 @@ async def find_colleagues_for_lead(
     return pick_colleagues(primary_view, candidates, n=n, seen=seen)
 
 
-async def enrich_and_verify(blitz: BlitzClient, mv: MillionVerifier, colleagues: list[dict],
+async def enrich_and_verify(blitz: BlitzClient, mv: EmailVerifier, colleagues: list[dict],
                             *, website: str = "") -> list[dict]:
     """Enrich each colleague's email + MV-verify; blank out anything not send-safe."""
     for c in colleagues:

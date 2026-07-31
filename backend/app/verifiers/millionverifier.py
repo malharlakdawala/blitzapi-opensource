@@ -13,12 +13,13 @@ from typing import Optional
 
 import httpx
 
-from .config import get_settings
+from ..config import get_settings
+from .base import EmailVerifier
 
 _SEND_SAFE = "ok"
 
 
-class MillionVerifier:
+class MillionVerifier(EmailVerifier):
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None,
                  concurrency: int = 5):
         s = get_settings()

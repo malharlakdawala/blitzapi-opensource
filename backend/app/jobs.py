@@ -24,12 +24,13 @@ log = logging.getLogger("jobs")
 
 from .blitz import MAX_COMPANY_URLS, BlitzClient, shard_company_urls
 from .colleagues import enrich_and_verify, find_colleagues_for_lead
+from .config import get_settings
 from .enrich import (derive_website, domain_match, is_free_mail, is_non_company_domain, name_match,
                      pattern_candidates, sendable, should_verify)
-from .millionverifier import MillionVerifier
 from .models import RunConfig
 from .sheets import lead_to_row, make_output
 from .suppression import DncFilter, load_used, record_used
+from .verifiers import get_verifier
 
 JOBS_DIR = Path("data/jobs")
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -554,7 +555,7 @@ class JobManager:
         Blitz's own search filters already did the matching — this is enrichment + audit, not a
         second local pass of fit-scoring."""
         meta = _REGISTRY[job_id]
-        mv = MillionVerifier()
+        mv = get_verifier(get_settings().email_verifier_provider)
         company_cache: dict[str, dict] = {}
         sem = asyncio.Semaphore(12)
 
@@ -826,7 +827,7 @@ class JobManager:
         Blitz + MV rate limiters) instead of one lead at a time."""
         if not sendable_leads:
             return
-        mv = MillionVerifier()
+        mv = get_verifier(get_settings().email_verifier_provider)
         seen: set[str] = set()
         sem = asyncio.Semaphore(COLLEAGUE_CONCURRENCY)   # bound peak memory (staff pages are large)
         try:
