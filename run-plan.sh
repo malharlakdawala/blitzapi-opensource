@@ -160,8 +160,20 @@ else
   git checkout "$BRANCH" || exit 1
 fi
 
-if [ -n "$(git status --porcelain)" ]; then
-  echo "!! working tree is dirty. Commit or stash first." >&2
+# Our own logs would otherwise register as untracked changes and trip the
+# dirty-tree guard below, and get swept into the per-phase commits by `git add
+# -A`. Excluded locally via .git/info/exclude so the tracked .gitignore is
+# left alone.
+EXCLUDE_FILE=".git/info/exclude"
+if [ -f "$EXCLUDE_FILE" ] && ! grep -qxF "$LOGDIR/" "$EXCLUDE_FILE"; then
+  echo "$LOGDIR/" >> "$EXCLUDE_FILE"
+  echo ">> added $LOGDIR/ to $EXCLUDE_FILE"
+fi
+
+DIRTY="$(git status --porcelain)"
+if [ -n "$DIRTY" ]; then
+  echo "!! working tree is dirty. Commit or stash first:" >&2
+  echo "$DIRTY" >&2
   exit 1
 fi
 
