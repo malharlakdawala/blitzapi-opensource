@@ -1,78 +1,126 @@
-# Sales Boutique — ICP Prospector (Python)
+# BlitzProspector
 
-An Apollo-style lead-sourcing tool for Sales Boutique. Search people/companies via **BlitzAPI**,
-classify against an **ICP** (with clear misfit reasons), enrich company + email data, find
-same-company colleagues (buyer personas), verify emails with **MillionVerifier**, and write the
-results to **Google Sheets** — built to run memory-safely for 20k-lead searches.
+An open-source, self-hosted, Apollo-style lead-sourcing UI for [Blitz API](https://www.blitz-api.ai/).
+Search people and companies, filter like Apollo's own search, verify emails, and export straight to
+CSV/XLSX or a CRM-ready import template — no LLM, no hosted SaaS account, no vendor lock-in. Bring
+your own Blitz API key, run one Docker command, and you have a working multi-user tool in a couple
+of minutes.
 
-This is a ground-up Python rebuild of the previous n8n workflow, which suffered OOM/memory
-crashes at volume and an over-strict ICP filter (900 passing leads collapsing to ~100). The ICP
-scoring rules are ported from the n8n logic; the known bugs are fixed (see `docs/PORT_NOTES.md`).
+Blitz API itself has no UI — you talk to it via API/MCP. BlitzProspector is that missing UI: a
+polished, self-hostable frontend any Blitz API customer (or small team) can stand up themselves.
 
-## Architecture
+## Features
 
-```
-Cloudflare Pages (static SPA)  ──HTTPS/CORS──▶  FastAPI backend (Hostinger VPS)
-  Apollo-style search UI                          ├─ /api (search, presets, blocklist, runs)
-                                                   ├─ background worker (chunked pipeline)
-                                                   ├─ SQLite (runs, presets, blocklists)
-                                                   ├─ Ollama (local LLM classify/normalize)
-                                                   └─ Blitz · MillionVerifier · Google Sheets
-```
+- **Apollo-style search** — person and company filters (titles, seniority, industry, location,
+  employee count, keywords, and more — see `CONTRIBUTING.md` for the full filter reference), plus a
+  natural-language "describe your ICP" parser.
+- **In-app results** — paginated results table for every pull, no spreadsheet round-trip required.
+- **Pluggable email verification** — [MillionVerifier](https://www.millionverifier.com/) by default,
+  fully optional (searches still work with no verifier configured), and swappable for another
+  provider (see `CONTRIBUTING.md`).
+- **CRM-ready export** — CSV/XLSX, plus one-click column-mapped exports for Instantly, Smartlead, and
+  HubSpot/Salesforce-style imports.
+- **Real accounts** — username/password login, admin + member roles, an admin panel for user
+  management. No shared API key as your only access control.
+- **Shared suppression list** — a simple do-not-contact list, shared across your team/deployment.
+  Saved searches work the same way.
+- **Light/dark theme**, a Blitz-credits-used indicator, and a link to the auto-generated API docs
+  at `/docs`.
+- **Google Sheets export** stays available as a fully optional secondary output if you configure a
+  service account; without one, runs just export a local `.xlsx`.
 
-## Quick start (backend, local)
+## Quick start
 
-```bash
-cd backend
-python -m venv .venv && . .venv/Scripts/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env                                # fill in the keys
-uvicorn app.main:app --reload --port 8000
-```
-
-Open http://localhost:8000/docs for the API.
-
-## Environment
-
-See `backend/.env.example`. You must supply: `BLITZ_API_KEY`, `MV_API_KEY`,
-`GOOGLE_SERVICE_ACCOUNT_JSON` (+ share the target Sheet with the service-account email), and a
-running **Ollama** with a model pulled (`OLLAMA_MODEL`).
-
-## Tests
+Requires [Docker](https://docs.docker.com/get-docker/) and a [Blitz API](https://www.blitz-api.ai/)
+key.
 
 ```bash
-cd backend && pytest -q
+git clone https://github.com/<your-org>/blitzprospector.git
+cd blitzprospector
+cp backend/.env.example backend/.env
+# edit backend/.env and set BLITZ_API_KEY — everything else is optional
+docker compose up --build -d
 ```
 
-## Secrets with Doppler (recommended)
+Open **http://localhost:8000** — you'll land on a "create admin account" screen the first time
+(shown whenever no users exist yet). Create it, log in, paste your Blitz key into Settings if you
+didn't set it in `.env`, and run a search.
 
-The backend reads all config from environment variables (Pydantic settings), so Doppler works with
-zero code changes — it just injects the vars. Env vars override `.env`, so Doppler always wins.
+`docker compose down` stops it; your data (SQLite DB + run checkpoints) persists in a named Docker
+volume across restarts.
 
-```bash
-# one-time
-winget install doppler.doppler          # or: scoop install doppler
-doppler login
-cd backend && doppler setup             # pick/create project "salesboutique-icp", config "dev"
+## Screenshots
 
-# add secrets (or paste them in the Doppler dashboard)
-doppler secrets set BLITZ_API_KEY=... MV_API_KEY=... OLLAMA_API_KEY=...
-# store the WHOLE Google service-account JSON as ONE secret (code accepts inline JSON):
-doppler secrets set GOOGLE_SERVICE_ACCOUNT_JSON='{"type":"service_account", ... }'
+| | |
+|---|---|
+| **Bootstrap / login**<br>![Login](docs/screenshots/login.png) | **Search & filters**<br>![Search](docs/screenshots/search.png) |
+| **Pulls (in-app results)**<br>![Results](docs/screenshots/results.png) | **Settings** (admin-only)<br>![Settings](docs/screenshots/settings.png) |
+| **Admin panel**<br>![Admin](docs/screenshots/admin.png) | |
 
-# run with secrets injected (no .env needed)
-doppler run -- uvicorn app.main:app --reload --port 8000
-```
+The Pulls screenshot above shows the empty state — it was captured without a live Blitz API key
+(none was available in the environment that generated these screenshots), so no real pull had run
+yet. Functionally, a completed pull renders a paginated table in the same spot via `RunLeadsTable`.
 
-- **Server/VPS:** create a Doppler *service token* and run `DOPPLER_TOKEN=dp.st.xxx doppler run -- uvicorn ...`
-  (or in the Docker entrypoint / systemd unit).
-- **Frontend (Cloudflare Pages):** the frontend only needs `VITE_API_BASE` (+ optional `VITE_API_KEY`),
-  which aren't secret — set them in the Pages dashboard, or use Doppler's Cloudflare Pages integration to sync.
-- `GOOGLE_SERVICE_ACCOUNT_JSON` may be a **file path** (local) or the **raw JSON string** (Doppler).
+## Configuration
 
-## Deployment
+All configuration lives in `backend/.env` (copy from `backend/.env.example`) or, for the fields
+marked below, in the in-app **Settings** screen (admin-only) — env vars always win when non-blank,
+so a Docker deploy with real secrets in the environment is never shadowed by an empty DB row.
 
-- **Backend + Ollama**: Docker on the Hostinger VPS (`docker-compose.yml`).
-- **Frontend**: `frontend/` builds to a static bundle for Cloudflare Pages; set `VITE_API_BASE`.
+| Variable | Required | Notes |
+|---|---|---|
+| `BLITZ_API_KEY` | **Yes** | Your Blitz API key. Also settable in Settings. |
+| `MV_API_KEY` / `EMAIL_VERIFIER_PROVIDER` | No | Email verification; omit for a `NoopVerifier`. Also settable in Settings. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` / `GOOGLE_SHEET_ID` | No | Optional secondary export to Google Sheets. |
+| `APP_API_KEY` | No | Extra shared-secret gate in front of login, for reverse-proxy setups. |
+| `ALLOWED_ORIGINS` | No | Only needed if you run the frontend separately (see Development below) instead of the single Docker container. |
 
-See `docs/PORT_NOTES.md` for the mapping from old n8n nodes to Python modules and the QA log.
+See `backend/.env.example` for the complete list, including run-tuning knobs for large pulls.
+
+## Development
+
+To run the backend and frontend separately (hot reload instead of rebuilding the container) or to
+contribute, see `CONTRIBUTING.md`.
+
+## Production notes
+
+- **Reverse proxy / TLS**: point a subdomain at the container's port 8000 and terminate TLS in
+  front of it. Minimal Caddy example:
+  ```
+  yourdomain.com {
+      reverse_proxy localhost:8000
+  }
+  ```
+- **Secrets via Doppler**: since config is just environment variables (Pydantic settings), a
+  [Doppler](https://www.doppler.com/) service token works with zero code changes — inject it in
+  place of `backend/.env` (`doppler run -- uvicorn app.main:app ...` inside the container's
+  entrypoint, or via `DOPPLER_TOKEN`).
+- **Alternative to Docker Compose**: `render.yaml` is a ready-to-use [Render](https://render.com/)
+  Blueprint that builds the same `backend/Dockerfile`. `wrangler.jsonc` lets you deploy just the
+  frontend to Cloudflare Workers/Pages separately if you'd rather split frontend and backend hosts:
+  ```bash
+  cd frontend
+  cp .env.production.example .env.production   # set VITE_API_BASE to your backend's URL
+  npm ci && npm run build
+  npx wrangler deploy                           # or: wrangler pages deploy dist
+  ```
+  Also set `ALLOWED_ORIGINS` on the backend to the frontend's origin so the session cookie's CORS
+  check passes.
+
+## Roadmap
+
+Deferred, not built yet — contributions welcome:
+
+- Scheduled / recurring searches
+- Additional email-verification providers beyond MillionVerifier (the interface is already pluggable
+  — see `CONTRIBUTING.md`)
+- Additional CRM export profiles beyond Instantly/Smartlead/HubSpot
+
+## Contributing
+
+See `CONTRIBUTING.md` — includes local dev setup, how to add a new email-verification provider, and
+a full filter-field reference.
+
+## License
+
+MIT — see `LICENSE`.

@@ -1,4 +1,8 @@
-const BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+// Same-origin ("") is correct for the default single-container Docker deploy, where this bundle is
+// served by the same FastAPI process it's calling. `vite dev` has no such origin to be relative to,
+// so it defaults to the local backend port instead. A separately-hosted frontend (e.g. Cloudflare
+// Pages/Workers) sets VITE_API_BASE explicitly at build time, which always wins.
+const BASE = import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? "http://localhost:8000" : "");
 const KEY = import.meta.env.VITE_API_KEY || "";
 
 async function req(path, method = "GET", body) {

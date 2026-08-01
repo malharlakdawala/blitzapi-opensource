@@ -1,5 +1,5 @@
 {
-  "name": "salesboutique-icp",
+  "name": "blitzprospector",
   "private": true,
   "scripts": {
     "build": "npm --prefix frontend install && npm --prefix frontend run build",

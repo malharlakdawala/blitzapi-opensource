@@ -7,8 +7,8 @@ set -e
 cd "$(dirname "$0")/.."   # -> backend/
 
 # 1) create the project (ignore error if it already exists) and pick the dev config
-doppler projects create salesboutique-icp 2>/dev/null || true
-doppler setup --no-interactive -p salesboutique-icp -c dev
+doppler projects create blitzprospector 2>/dev/null || true
+doppler setup --no-interactive -p blitzprospector -c dev
 
 # 2) import every key from your local .env into Doppler (comments are stripped automatically)
 doppler secrets upload .env

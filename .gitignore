@@ -39,7 +39,7 @@ Thumbs.db
 .vscode/
 .claude/
 
-# Old n8n reference (do not commit the old project into this repo)
+# Local scratch/reference folder some contributors use (not part of the repo)
 New folder/
 
 # Local notes / client materials (sensitive — keep out of the repo)
@@ -51,4 +51,5 @@ docs_notes/
 ui-polish.png
 stop-reason-exhausted.png
 *.png
+!docs/screenshots/*.png
 *.dark.bak

@@ -2,7 +2,7 @@
 
 GET https://api.millionverifier.com/api/v3/?email=<e>&api=<key>&timeout=15
 Verdicts: ok | catch_all | invalid | unknown | disposable.
-Rules (from n8n memory):
+Rules:
   - Batch (concurrency ~5); fail-CLOSED — a transport/HTTP error becomes result='retry', NEVER 'ok'.
   - Only result == 'ok' is send-safe (combined with Domain Match downstream).
 """

@@ -1,35 +1,34 @@
-# Render Blueprint — backend web service (Docker).
+# Render Blueprint — BlitzProspector backend web service (Docker), serving the built frontend too.
 # Deploy: Render dashboard -> New -> Blueprint -> pick this repo -> it reads this file ->
 # you fill the secret env vars (marked sync:false) -> Create. Render builds backend/Dockerfile
-# from the git repo (so app/data/*.json is always present).
-# NOTE: `plan` is intentionally omitted — the plan is managed in the Render dashboard (currently
-# Pro). Pinning a plan value here can fail the Blueprint sync and block deploys.
+# with the repo root as build context (so it can also build the frontend/ into the image).
+# NOTE: `plan` is intentionally omitted — pin a plan in the Render dashboard instead; pinning a
+# plan value here can fail the Blueprint sync and block deploys.
+#
+# This is an alternative to `docker compose up` for anyone who'd rather deploy to Render than
+# self-host on their own box — most users should just use Docker Compose (see README).
 services:
   - type: web
-    name: salesboutique-icp
+    name: blitzprospector
     runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
     region: oregon
-    healthCheckPath: /health          # trivial (was /api/enums, which rebuilt a 530-item list per ping)
+    healthCheckPath: /health
     autoDeploy: true
     # Persistent disk for run checkpoints (state.json / raw.jsonl) so a restart (OOM, platform
     # maintenance, deploy) RESUMES a run from its last chunk instead of losing it. Survives redeploys.
     disk:
-      name: icp-checkpoints
+      name: blitzprospector-data
       mountPath: /app/data
       sizeGB: 1
     envVars:
       # --- non-secret config (safe to keep here) ---
-      - key: LLM_PROVIDER
-        value: ollama
-      - key: OLLAMA_MODEL
-        value: qwen3.5:cloud
       - key: ALLOWED_ORIGINS
-        value: https://salesboutiqueicp.arpit-945.workers.dev,http://localhost:5173
-      # Google Sheets output (id is not secret; the SA JSON is a dashboard Secret File at this path)
+        value: https://your-frontend-host.example.com,http://localhost:5173
+      # Google Sheets output is fully optional (see README) — only set these if you use it.
       - key: GOOGLE_SHEET_ID
-        value: 1ScpRlCwJrcxngcGJDbq4WRSlvWzf1-zahK7iXphkcPc
+        value: ""
       - key: GOOGLE_SERVICE_ACCOUNT_JSON
         value: /etc/secrets/google_service_account.json
       # --- secrets: Render will prompt you to paste these at create time ---
@@ -37,10 +36,5 @@ services:
         sync: false
       - key: MV_API_KEY
         sync: false
-      - key: OLLAMA_API_KEY
-        sync: false
       - key: DATABASE_URL
-        sync: false
-      # optional (only if you flip to Claude): ANTHROPIC_API_KEY
-      - key: ANTHROPIC_API_KEY
         sync: false

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "salesboutiqueicp",
+  "name": "blitzprospector",
   "compatibility_date": "2026-07-16",
   "observability": {
     "enabled": true

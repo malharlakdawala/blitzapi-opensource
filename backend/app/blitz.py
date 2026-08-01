@@ -1,6 +1,6 @@
 """BlitzAPI client + search-body builder.
 
-Ports the load-bearing behaviour of Brent's `server.js`/`blitzCall` and the n8n Sub-A logic:
+Ports the load-bearing behaviour of an earlier `server.js`/`blitzCall` implementation:
 - header auth `x-api-key`
 - shared rate limiter (4 concurrent / 260 ms ~= 3.8 req/s) + retry/backoff on 429/5xx
 - `max_results` <= 50, cursor pagination
@@ -30,7 +30,7 @@ class BlitzError(Exception):
 
 
 class _RateLimiter:
-    """~3.8 req/s, max 4 concurrent — mirrors Brent's limiter."""
+    """~3.8 req/s, max 4 concurrent — mirrors the Blitz API's own rate limit."""
 
     def __init__(self, max_concurrent: int = 5, min_gap: float = 0.21):   # ~4.7 req/s (Blitz cap 5/s)
         self._sem = asyncio.Semaphore(max_concurrent)

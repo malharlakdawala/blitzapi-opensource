@@ -1,8 +1,11 @@
-"""FastAPI app — ICP Prospector backend."""
+"""FastAPI app — BlitzProspector backend."""
 from __future__ import annotations
+
+import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .auth import get_current_user
@@ -14,7 +17,7 @@ from .routers import (account, auth, companies, domains, estimate, export, jobs,
 # Settings screen's DB-fallback fields) — a plain get_settings() is correct for both.
 app_settings = get_settings()
 
-app = FastAPI(title="ICP Prospector API", version=__version__)
+app = FastAPI(title="BlitzProspector API", version=__version__)
 
 app.add_middleware(
     CORSMiddleware,
@@ -101,3 +104,12 @@ app.include_router(export.router, dependencies=_authed)
 # users.py / settings.py already require require_admin (a superset of get_current_user) on every route.
 app.include_router(users.router)
 app.include_router(settings.router)
+
+# Serve the built frontend (see backend/Dockerfile's node stage, which copies frontend/dist here as
+# frontend_dist) at "/", same-origin with the API — no CORS/cross-site cookie handling needed for the
+# default self-hosted path. Mounted LAST so it never shadows an /api/* route. Anyone running the
+# frontend separately (e.g. local `vite dev`) just won't have this directory — ALLOWED_ORIGINS still
+# handles CORS for that case.
+_frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend_dist")
+if os.path.isdir(_frontend_dist):
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")

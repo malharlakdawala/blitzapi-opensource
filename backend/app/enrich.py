@@ -1,7 +1,7 @@
 """Email audit (domain-match + name-match), free-mail exclusion, website derivation, Sendable.
 
-Ported from n8n Sub-C "Email Audit (Domain + Name)". Only emails that pass the audit are sent to
-MillionVerifier. `Sendable = MV result == 'ok' AND Domain Match == 'yes'` (both gates required —
+Only emails that pass the audit are sent to MillionVerifier.
+`Sendable = MV result == 'ok' AND Domain Match == 'yes'` (both gates required —
 the domain gate stops a person's personal/other-employer email shipping as clean).
 """
 from __future__ import annotations
@@ -28,9 +28,9 @@ FREE_MAIL = {
 # Domains that are NEVER a real company website: URL shorteners, link-in-bio pages, and social
 # platforms. A lead whose "website" is one of these has no real domain to source/verify an email
 # against — and synthesizing e.g. chris@linkedin.com produces a mailbox MillionVerifier confirms as
-# "ok" but that obviously isn't the person's work email (Brent's deep-dive). Extendable list.
+# "ok" but that obviously isn't the person's work email. Extendable list.
 NON_COMPANY_DOMAINS = {
-    # --- URL shorteners (Brent's list + expanded) ---
+    # --- URL shorteners ---
     "bit.ly", "bitly.com", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "buff.ly", "is.gd", "rebrand.ly",
     "rb.gy", "cutt.ly", "shorturl.at", "s.id", "tiny.cc", "v.gd", "x.co", "soo.gd", "lnk.to", "po.st",
     "qr.ae", "adf.ly", "bl.ink", "short.io", "tly.so", "tr.im", "clck.ru", "shrtco.de", "tiny.pl",
@@ -170,7 +170,7 @@ def sendable(mv_result: str, dmatch: str) -> bool:
 
 
 def pattern_candidates(first_name: str, last_name: str, domain: str) -> list[str]:
-    """Standard email-format guesses for a lead on a known corporate domain (ported from the n8n
+    """Standard email-format guesses for a lead on a known corporate domain (part of an
     email-recovery waterfall): first.last, first, flast, f.last, firstlast, last.first @ domain.
     Skips free-mail / invalid domains. Order = confidence (best first)."""
     dom = normalize_domain(domain)

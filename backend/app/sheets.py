@@ -1,6 +1,6 @@
 """Output writer — Google Sheets (canonical tabs/header) with a local-CSV fallback.
 
-Rules ported from n8n memory:
+Rules:
   - Canonical header seeded on tab create (never rely on Google's 26-col default).
   - Access by header NAME, never column letter.
   - Tabs: Raw_Leads, ICP_Passed_With_Email, ICP_Passed_Without_Email, ICP_Failed_With_Email,
@@ -22,13 +22,13 @@ from .config import get_effective_settings
 from .enrich import company_slug, is_free_mail, is_non_company_domain, root_label
 from .models import COUNTRIES
 
-# ISO-2 -> display name, so Location reads "United Kingdom", never "GB" (Brent: Location is the
-# mail-merge variable they actually use).
+# ISO-2 -> display name, so Location reads "United Kingdom", never "GB" — Location is used directly
+# as a mail-merge variable, so it needs to be a human-readable name, not a country code.
 _CODE2NAME = {code.upper(): name for code, name in COUNTRIES}
 
 
 def _copy_ready_location(lead: dict) -> str:
-    """Person city -> company HQ city -> full country name (Brent 2026-06-05 / Tim 2026-06-23)."""
+    """Person city -> company HQ city -> full country name."""
     city = (lead.get("city") or "").strip()
     if city:
         return city
@@ -38,9 +38,8 @@ def _copy_ready_location(lead: dict) -> str:
     cc = (lead.get("country") or lead.get("hq_country") or "").strip()
     return _CODE2NAME.get(cc.upper(), cc)
 
-# Brent's MasterSheet column set (Sales_Boutique_CSV_Lead_Template.xlsx) + the extra analytical
-# columns from the n8n reference (Person City/Country, HQ, Website Traffic Tier, Force-Fit, Sendable,
-# Email Source, Company Description/Keywords, match/quality-alert + debug columns).
+# The full lead-sheet column set: Person City/Country, HQ, Website Traffic Tier, Force-Fit, Sendable,
+# Email Source, Company Description/Keywords, match/quality-alert + debug columns.
 CANONICAL_HEADER = [
     "Outreach Week", "Contacted", "Enriching Status APIs", "Enriching Status ChatGPT",
     "Enriching Status Hunter", "Status ICP Check",
@@ -113,8 +112,8 @@ def _clean_url(u) -> str:
 
 
 def _formal_de(lead: dict) -> str:
-    """German formal address (Herr/Frau + last name) by gender — filled for every lead (matches the
-    old n8n `salutation_last_name_de`), bare last name when gender is unknown."""
+    """German formal address (Herr/Frau + last name) by gender — filled for every lead, bare last
+    name when gender is unknown."""
     ln = lead.get("last_name") or ""
     if not ln:
         return ""
@@ -123,7 +122,7 @@ def _formal_de(lead: dict) -> str:
 
 
 def _email_audit_cols(lead: dict) -> dict:
-    """The n8n-style granular match columns + quality alert + a plain-English confidence tier,
+    """Granular match columns + quality alert + a plain-English confidence tier,
     derived from the lead's email. 'Email Confidence' lets a reviewer tell a Blitz-FOUND address
     (high) from a pattern-GUESSED one (lower) at a glance — they otherwise look identical."""
     email = (lead.get("email") or "").strip()
@@ -151,15 +150,15 @@ def _email_audit_cols(lead: dict) -> dict:
     if lead.get("duplicate_email"):
         alerts.append("Duplicate email — same address on another lead (likely a duplicate profile)")
     # Junk domain: email OR website is a social / link-in-bio / shortener page, not a real company
-    # site (Brent: chris@linkedin.com). Flagged even if it slipped past the routing guard.
+    # site (e.g. chris@linkedin.com). Flagged even if it slipped past the routing guard.
     if edom_junk or site_junk:
         alerts.append("Non-company domain (social / link-in-bio / shortener) — not a real company site")
     # Three-way check: the email must line up with the website OR the company name; if it matches
-    # NEITHER, flag it (Brent: company name, website domain and email domain should reasonably agree).
+    # NEITHER, flag it — company name, website domain and email domain should reasonably agree.
     if not dom_ok and not name_ok:
         alerts.append(f'Email domain "{edom}" does not match website or company name')
-    # A GUESSED address whose domain isn't the company's is the exact case Brent flagged (a guess
-    # landing on a shared catch-all like uk.com that verifies "ok" but isn't really the company).
+    # A GUESSED address whose domain isn't the company's needs a flag (a guess landing on a shared
+    # catch-all like uk.com that verifies "ok" but isn't really the company).
     if edom_junk:
         confidence = "Low — non-company domain"
     elif guessed and not dom_ok:
@@ -313,8 +312,8 @@ class GoogleSheetsOutput:
             self.sh = self.gc.open_by_key(spreadsheet_id)
             if not resume:              # fresh run wipes the previous run; a RESUME keeps rows already delivered
                 self._reset_run_tabs()
-                # Rename the sheet so downloads from Google Sheets aren't all called "ICP Prospector
-                # Output" (Brent). A campaign name stands ON ITS OWN (no "ICP Prospector —" prefix); with
+                # Rename the sheet so downloads from Google Sheets aren't all called the same generic
+                # title. A campaign name stands ON ITS OWN (no "ICP Prospector —" prefix); with
                 # no campaign name we fall back to an identifiable default. No Drive quota needed to rename.
                 new_title = title.strip() if title and title.strip() else f"ICP Prospector — {run_id}"
                 try:

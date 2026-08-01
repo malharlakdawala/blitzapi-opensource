@@ -1,3 +1,3 @@
-"""ICP Prospector backend."""
+"""BlitzProspector backend."""
 
 __version__ = "0.1.0"
