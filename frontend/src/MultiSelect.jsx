@@ -58,7 +58,10 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
   const nameOf = (o) => o.label.toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();  // strip "(GB)"
   // Returns the resolved option value, or null if it can't be matched. In strict (taxonomy) fields
   // an unmatched token is rejected; in free-text fields the raw token is kept.
-  const resolveToken = (tok) => {
+  // Unambiguous resolution ONLY: exact value, exact label, exact country name, or a known alias.
+  // Never fuzzy. Kept separate so the Enter handler can prefer it over the dropdown's prefix
+  // ranking — see the note in onKey.
+  const resolveExact = (tok) => {
     const t = String(tok).trim();
     if (!t) return null;
     const lt = t.toLowerCase();
@@ -68,6 +71,15 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     if (m) return m.value;
     const alias = COUNTRY_ALIASES[lt];                            // common variants: USA->us, UK->gb…
     if (alias) { m = opts.find((o) => String(o.value).toLowerCase() === alias); if (m) return m.value; }
+    return null;
+  };
+
+  const resolveToken = (tok) => {
+    const t = String(tok).trim();
+    if (!t) return null;
+    const exact = resolveExact(t);
+    if (exact != null) return exact;
+    const lt = t.toLowerCase();
     const subs = opts.filter((o) => nameOf(o) === lt || nameOf(o).startsWith(lt));
     if (subs.length === 1) return subs[0].value;                  // unambiguous prefix (safe)
     return isStrict ? null : t;                                   // strict: reject; free-text: keep raw
@@ -95,8 +107,15 @@ export default function MultiSelect({ options, value, onChange, placeholder = "S
     if (e.key === "Enter" && q.trim()) {
       e.preventDefault();
       if (/[\n\r,;\t]/.test(q)) return addMany(q);       // typed a separated list -> split into chips
-      const exact = matches[0];
-      if (exact) { add(exact.value); setRejected([]); return; }   // dropdown match wins
+      // An exact/alias hit MUST beat the dropdown's prefix ranking. Ranking alone picked the wrong
+      // country for the most common spellings: "UK" scored "Ukraine" (label prefix) over the
+      // uk->gb alias, and "America" scored "American Samoa" over america->us — with no warning,
+      // so the whole search silently targeted the wrong place. Pasting the same text was already
+      // correct (addMany -> resolveToken), which is why only typing + Enter was affected.
+      const exactHit = resolveExact(q.trim());
+      if (exactHit != null) { add(exactHit); setRejected([]); return; }
+      const top = matches[0];
+      if (top) { add(top.value); setRejected([]); return; }       // else the dropdown match wins
       const v = resolveToken(q.trim());
       if (v == null) { setRejected([q.trim()]); setQ(""); }       // strict: reject + surface
       else { add(v); setRejected([]); }
