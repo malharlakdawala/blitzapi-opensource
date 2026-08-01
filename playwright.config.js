@@ -26,7 +26,11 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]],
+  // The `github` reporter turns failures into workflow annotations, so a red CI run says WHICH
+  // assertion failed on the PR itself instead of only inside the downloadable HTML report.
+  reporter: process.env.CI
+    ? [["github"], ["list"], ["html", { open: "never", outputFolder: "e2e-report" }]]
+    : [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]],
   timeout: 90_000,
   expect: { timeout: 15_000 },
 
