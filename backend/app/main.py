@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import os
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .auth import get_current_user
+from .blitz import BlitzError
 from .config import get_effective_settings, get_settings
 from .routers import (account, auth, companies, domains, estimate, export, jobs, lookups, meta,
                       presets, search, settings, staff, suppression, users, waterfall)
@@ -35,6 +37,19 @@ async def api_key_gate(request, call_next):
         if request.headers.get("x-api-key") != app_settings.app_api_key:
             raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
     return await call_next(request)
+
+
+@app.exception_handler(BlitzError)
+async def _blitz_error(request: Request, exc: BlitzError) -> JSONResponse:
+    """Surface upstream Blitz failures as themselves instead of an opaque 500.
+
+    Without this, a missing/invalid BLITZ_API_KEY — the single most likely first-run mistake —
+    reaches the UI as "500: Internal Server Error" with no hint about the key. Mirrors the
+    per-route handling lookups.py/account.py already do, so `cleanErr` in the frontend gets the
+    nested Blitz message it is written to unwrap. A Blitz 401 is NOT our session expiring: the
+    frontend only treats /api/auth/me 401s as logged-out, so passing the status through is safe.
+    """
+    return JSONResponse(status_code=exc.status or 502, content={"detail": str(exc)})
 
 
 @app.on_event("startup")
