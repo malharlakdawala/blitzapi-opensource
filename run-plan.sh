@@ -257,6 +257,28 @@ VERDICT: FAIL" \
   tail -n 5 "$log" | grep -qE '^VERDICT: PASS[[:space:]]*$'
 }
 
+# A dropped connection leaves no verdict line at all, which is indistinguishable
+# from a rejection by the exit status alone. Retry once in that case only --
+# an explicit "VERDICT: FAIL" is a real judgement and must never be retried away.
+audit_phase_with_retry() {
+  local n="$1"
+  local log="$LOGDIR/phase-$n-audit.log"
+
+  if audit_phase "$n"; then
+    return 0
+  fi
+
+  if grep -qE '^VERDICT: FAIL[[:space:]]*$' "$log"; then
+    return 1   # genuine rejection; respect it
+  fi
+
+  echo
+  echo ">> phase $n audit produced no verdict (likely a dropped connection)." >&2
+  echo ">> retrying the audit once." >&2
+  cp "$log" "$LOGDIR/phase-$n-audit.attempt1.log"
+  audit_phase "$n"
+}
+
 SUMMARY="$LOGDIR/SUMMARY.txt"
 {
   echo "run started $(date '+%Y-%m-%d %H:%M:%S')"
@@ -267,7 +289,7 @@ SUMMARY="$LOGDIR/SUMMARY.txt"
 for n in $(seq "$START" "$END"); do
   run_phase "$n"
 
-  if audit_phase "$n"; then
+  if audit_phase_with_retry "$n"; then
     git add -A
     git commit -q -m "Phase $n complete" || echo ">> nothing to commit for phase $n"
     echo ">> phase $n PASSED and committed"
