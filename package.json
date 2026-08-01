@@ -3,6 +3,13 @@
   "private": true,
   "scripts": {
     "build": "npm --prefix frontend install && npm --prefix frontend run build",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "//e2e": "Serves the built frontend from backend/frontend_dist, so run `npm run build` first. Wipes the e2e DB so the run starts at the first-run bootstrap screen.",
+    "e2e": "node -e \"require('fs').rmSync('backend/data/e2e.sqlite3',{force:true})\" && playwright test",
+    "e2e:ui": "playwright test --ui",
+    "e2e:report": "playwright show-report e2e-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1"
   }
 }
