@@ -13,7 +13,11 @@ const COUNTRY_ALIASES = {
 // Fields WITH options (countries, industries) are taxonomy-bound: a typed/pasted token that
 // doesn't resolve to a known value is REJECTED (not added as a chip) and surfaced below — same
 // as Blitz Prospector. Fields with no options (titles, keywords, cities) stay free-text.
-// Pass strict explicitly to override the auto-detect.
+//
+// Pass `strict` EXPLICITLY on every taxonomy-bound field. The `options.length > 0` auto-detect
+// below cannot tell "genuinely free-text" from "enums haven't arrived yet" — both are []. Until
+// /api/enums resolved, industry/country/funding fields silently accepted whatever you typed, so
+// anything entered in that first moment became a chip the loaded field would have rejected.
 export default function MultiSelect({ options, value, onChange, placeholder = "Search…", max = 40, strict }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);

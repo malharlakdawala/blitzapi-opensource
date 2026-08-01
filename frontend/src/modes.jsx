@@ -347,9 +347,9 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         </div>
         <Sec title="🏭 Industry &amp; keywords" open={true}>
           <label>Industries (include)</label>
-          <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
+          <MultiSelect strict options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
           <label>Industries (exclude)</label>
-          <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude…" />
+          <MultiSelect strict options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude…" />
           <label>Keywords (include)</label>
           <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
           <label>Keywords (exclude)</label>
@@ -382,7 +382,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         </Sec>
         <Sec title="🏙 HQ location">
           <label>HQ countries</label>
-          <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+          <MultiSelect strict options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
           <label>HQ states / provinces</label>
           <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
           <label>HQ cities</label>
@@ -402,9 +402,9 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
           <label>Total funding raised ($)</label>
           <div className="row"><input type="number" className="num" placeholder="min" value={f.funding_min} onChange={(e) => set("funding_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.funding_max} onChange={(e) => set("funding_max", e.target.value)} /></div>
           <label>Funding stage <span className="hint">last round type</span></label>
-          <MultiSelect options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A…" />
+          <MultiSelect strict options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A…" />
           <label>Funding stage — exclude</label>
-          <MultiSelect options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="…" />
+          <MultiSelect strict options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="…" />
           <label>Last funding year</label>
           <div className="row"><input type="number" className="num" placeholder="from" value={f.funding_year_min} onChange={(e) => set("funding_year_min", e.target.value)} /><input type="number" className="num" placeholder="to" value={f.funding_year_max} onChange={(e) => set("funding_year_max", e.target.value)} /></div>
           <label>Lead investors — include</label>
@@ -536,7 +536,7 @@ export function StaffTab({ enums, countryOpts }) {
         </Sec>
         <Sec title="📍 Location &amp; reach">
           <label>Countries</label>
-          <MultiSelect options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
+          <MultiSelect strict options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
           <label>Sales regions</label>
           <Chips options={enums?.sales_regions} sel={regions} onT={(o) => setRegions(toggle(regions, o))} />
           <label>Min connections</label>

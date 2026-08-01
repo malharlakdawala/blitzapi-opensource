@@ -25,16 +25,38 @@ test("Check TAM returns a live audience count @live", async ({ page }) => {
   w.assertClean();
 });
 
-test("an unmappable industry is flagged instead of silently dropped", async ({ page }) => {
+test("an unmappable industry is rejected, not silently accepted", async ({ page }) => {
+  await login(page);
+  // industries is taxonomy-bound; it only behaves that way once /api/enums has arrived
+  await expect(page.locator("button.chip").first()).toBeAttached({ timeout: 30_000 });
+  const ind = await openSection(page, "Industry");
+  await addChips(ind, "Search / paste industries", ["Completely Fake Industry XYZ"]);
+
+  await expect(ind.locator(".ms-reject"), "an unmatched industry must be surfaced").toBeVisible();
+  await expect(ind.locator(".ms").nth(0).locator(".ms-chip"),
+    "and must NOT become a chip — a value Blitz cannot resolve would inflate the count").toHaveCount(0);
+});
+
+test("a taxonomy field rejects garbage even before its enum list has loaded", async ({ page }) => {
+  // Regression: strictness was inferred from options.length, and options is [] until /api/enums
+  // resolves, so industry/country/funding fields briefly accepted anything typed into them.
+  // Hold the enums response open and type into the field while it is still empty.
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/api/enums", async (route) => {
+    await held;
+    await route.continue();
+  });
+
   await login(page);
   const ind = await openSection(page, "Industry");
   await addChips(ind, "Search / paste industries", ["Completely Fake Industry XYZ"]);
 
-  // The app validates enum-bound filters live and warns before you spend a TAM credit.
-  await expect(
-    page.locator(".warn, .err").filter({ hasText: /Completely Fake Industry XYZ|filter/i }).first(),
-    "a bogus industry must warn — silently dropping it would inflate the count"
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(ind.locator(".ms").nth(0).locator(".ms-chip"),
+    "a taxonomy field must not accept an unvalidatable value while its list is in flight")
+    .toHaveCount(0);
+
+  release();
 });
 
 test("Preview matches renders real people @live", async ({ page }) => {

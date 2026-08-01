@@ -455,9 +455,9 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
 
           <Sec title="📍 Person location">
             <label>Countries</label>
-            <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
+            <MultiSelect strict options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
             <label>Countries — exclude</label>
-            <MultiSelect options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
+            <MultiSelect strict options={countryOpts} value={f.countries_exclude} onChange={(v) => set("countries_exclude", v)} placeholder="Exclude country…" />
             <label>Cities</label>
             <MultiSelect options={[]} value={f.cities} onChange={(v) => set("cities", v)} placeholder="Amsterdam…" />
             <label>Continents</label>
@@ -488,9 +488,9 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
 
           <Sec title="🏭 Industry">
             <label>Include industries <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
-            <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
+            <MultiSelect strict options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
             <label>Exclude industries</label>
-            <MultiSelect options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
+            <MultiSelect strict options={enums?.industries || []} value={f.industries_exclude} onChange={(v) => set("industries_exclude", v)} placeholder="Exclude industry…" />
             {indWarn.length > 0 && (
               <div className="warn">{indWarn.length} not in Blitz's list yet: {indWarn.join(", ")}. Pick the closest match from the dropdown so it filters correctly.</div>
             )}
@@ -524,9 +524,9 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <label>Total funding raised ($)</label>
             <div className="row">{numF("funding_min", "min")}{numF("funding_max", "max")}</div>
             <label>Funding stage <span className="hint">last round type</span></label>
-            <MultiSelect options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A, Series B…" />
+            <MultiSelect strict options={enums?.funding_types || []} value={f.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Seed, Series A, Series B…" />
             <label>Funding stage — exclude</label>
-            <MultiSelect options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="Exclude a stage…" />
+            <MultiSelect strict options={enums?.funding_types || []} value={f.funding_types_exclude} onChange={(v) => set("funding_types_exclude", v)} placeholder="Exclude a stage…" />
             <label>Last funding year</label>
             <div className="row">{numF("funding_year_min", "from e.g. 2020")}{numF("funding_year_max", "to")}</div>
             <label>Lead investors — include</label>
@@ -610,7 +610,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
 
           <Sec title="🏙 Company HQ location">
             <label>HQ countries</label>
-            <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
+            <MultiSelect strict options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
             <label>HQ states / provinces</label>
             <MultiSelect options={[]} value={f.hq_states} onChange={(v) => set("hq_states", v)} placeholder="California, Ontario…" />
             <label>HQ cities</label>
