@@ -589,3 +589,23 @@ main.full { max-width: 920px; margin: 0 auto; }
 .skeleton-rows span { height: 16px; border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--panel2), var(--border), var(--panel2)); background-size: 200% 100%; animation: sk 1.2s infinite; }
 @keyframes sk { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+/* ── Narrow viewports ──────────────────────────────────────────────────────
+   The stylesheet had no media queries at all, so `header`/`.topfields` stayed
+   one non-wrapping flex row: on a 390px phone the header measured 705px and
+   dragged the whole document to 861px of horizontal scroll. Scoped to small
+   screens so the desktop layout is untouched. */
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; row-gap: var(--space-2); }
+  .topfields { flex-wrap: wrap; justify-content: flex-start; }
+  /* the campaign field defaults to ~20ch and refuses to shrink inside a flex row */
+  .topfields input { flex: 1 1 100%; min-width: 0; }
+  .actionrow { flex-wrap: wrap; }
+  .app, main, aside { min-width: 0; }
+  /* 6 tabs don't fit on a phone; scroll the bar itself rather than the document */
+  .tabbar { overflow-x: auto; gap: var(--space-4); -webkit-overflow-scrolling: touch; }
+  .tab { flex: none; white-space: nowrap; }
+  /* wide data tables scroll in their own box instead of widening the page */
+  .tablewrap, .leadstable, .resulttable { overflow-x: auto; max-width: 100%; }
+  table { max-width: 100%; }
+}
