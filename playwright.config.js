@@ -41,7 +41,10 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 
   webServer: {
-    command: `${PYTHON} -m uvicorn app.main:app --host 127.0.0.1 --port ${PORT}`,
+    // Quoted: the interpreter path routinely contains spaces (an absolute PYTHON=..., or a repo
+    // checked out under e.g. "C:\Users\me\My Projects\"). Unquoted, the shell splits it and the
+    // server never starts.
+    command: `"${PYTHON}" -m uvicorn app.main:app --host 127.0.0.1 --port ${PORT}`,
     cwd: "backend",
     url: `http://127.0.0.1:${PORT}/health`,
     reuseExistingServer: false,
