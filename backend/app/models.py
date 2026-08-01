@@ -140,7 +140,10 @@ class CompanyFilter(BaseModel):
     lead_investors_exclude: list[str] = Field(default_factory=list)  # company.lead_investors.exclude
     min_followers: Optional[int] = None                          # company.min_linkedin_followers
     linkedin_urls: list[str] = Field(default_factory=list)       # company.linkedin_url[] (<=50 -> shard)
-    website_domains: list[str] = Field(default_factory=list)     # resolved to linkedin_url via domain-to-linkedin
+    # NOTE: no `website_domains` here. It used to be declared but nothing ever read it, so the
+    # public schema (and /docs) advertised a domain filter that silently did nothing. Domains are
+    # resolved to LinkedIn company URLs first — POST /api/domains/resolve — and passed as
+    # `linkedin_urls`, which is what the body builder actually sends to Blitz.
     hq_countries: list[str] = Field(default_factory=list)        # company.hq.country_code
     hq_states: list[str] = Field(default_factory=list)           # company.hq.state.include
     hq_cities: list[str] = Field(default_factory=list)           # company.hq.city.include
@@ -153,9 +156,10 @@ class SearchFilter(BaseModel):
     person: PersonFilter = Field(default_factory=PersonFilter)
     company: CompanyFilter = Field(default_factory=CompanyFilter)
     only_current_role: bool = True                               # anti-stale-data enforcement
-    # post-fetch-only extras (do NOT move the Blitz count)
-    emp_min: Optional[int] = None
-    emp_max: Optional[int] = None
+    # NOTE: no top-level `emp_min`/`emp_max` here. They were declared as "post-fetch-only extras"
+    # but no code ever applied them, so the schema advertised a headcount filter that did nothing.
+    # Headcount filtering lives on `company.employee_count` {min,max}, which reaches Blitz — that
+    # is what the UI's "Exact headcount" inputs populate.
 
 
 # ----------------------------------------------------------------- run / job config
