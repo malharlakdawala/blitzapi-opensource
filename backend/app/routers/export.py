@@ -10,9 +10,11 @@ import os
 import re
 import tempfile
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+
+from ..export_profiles import PROFILES, remap_rows
 
 router = APIRouter(prefix="/api", tags=["export"])
 
@@ -33,14 +35,22 @@ def _cols(body: ExportBody) -> list[str]:
     return list(body.rows[0].keys()) if body.rows else ["(no data)"]
 
 
+def _resolve(body: ExportBody, profile: str | None) -> tuple[list[str], list[dict]]:
+    if profile:
+        if profile not in PROFILES:
+            raise HTTPException(400, f"unknown export profile '{profile}'")
+        return remap_rows(body.rows, profile)
+    return _cols(body), body.rows
+
+
 @router.post("/export/csv")
-async def export_csv(body: ExportBody):
-    cols = _cols(body)
+async def export_csv(body: ExportBody, profile: str | None = Query(None)):
+    cols, rows = _resolve(body, profile)
     buf = io.StringIO()
     buf.write("﻿")                        # UTF-8 BOM so Excel opens it correctly
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
-    for r in body.rows:
+    for r in rows:
         w.writerow({c: r.get(c, "") for c in cols})
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
@@ -48,15 +58,15 @@ async def export_csv(body: ExportBody):
 
 
 @router.post("/export/xlsx")
-async def export_xlsx(body: ExportBody):
+async def export_xlsx(body: ExportBody, profile: str | None = Query(None)):
     from openpyxl import Workbook
-    cols = _cols(body)
+    cols, rows = _resolve(body, profile)
     wb = Workbook()
     ws = wb.active
     ws.title = (body.tab or "leads")[:31]
     ws.append(cols)
     ws.freeze_panes = "A2"
-    for r in body.rows:
+    for r in rows:
         ws.append([r.get(c, "") for c in cols])
     fd, path = tempfile.mkstemp(suffix=".xlsx")
     os.close(fd)

@@ -3,7 +3,7 @@ import { api, downloadGet } from "./api.js";
 import { toast, Toaster, cleanErr } from "./toast.jsx";
 import MultiSelect from "./MultiSelect.jsx";
 import Sec from "./Sec.jsx";
-import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview, RunLeadsTable } from "./modes.jsx";
+import { CreditsBadge, CompaniesTab, StaffTab, WaterfallTab, LookupsTab, PeoplePreview, RunLeadsTable, EXPORT_PROFILES } from "./modes.jsx";
 import { ThemeToggle } from "./theme.jsx";
 
 const splitList = (s) => (s || "").split(/[\n\r,;\t]+/).map((x) => x.trim()).filter(Boolean);
@@ -743,6 +743,15 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
               {["done", "cancelled", "error"].includes(job.status) && (
                 <div className="loc">
                   <button className="ghost sm" onClick={() => run("dl", () => downloadGet(`/api/jobs/${job.id}/export.xlsx`, `leads-${job.campaign || job.id.slice(0, 8)}.xlsx`))}>⬇ Download this run's workbook</button>
+                  <select className="ghost sm" defaultValue="" onChange={(e) => {
+                    const profile = e.target.value;
+                    e.target.value = "";
+                    if (!profile) return;
+                    run("dl-profile", () => downloadGet(`/api/jobs/${job.id}/export.csv?profile=${profile}`, `leads-${job.campaign || job.id.slice(0, 8)}-${profile}.csv`));
+                  }}>
+                    <option value="">Export for…</option>
+                    {EXPORT_PROFILES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  </select>
                   <button className="ghost sm" onClick={() => setViewLeadsRun(viewLeadsRun === job.id ? null : job.id)}>
                     {viewLeadsRun === job.id ? "Hide leads" : "👁 View leads"}
                   </button>
@@ -813,6 +822,15 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
                         <td className="rowactions">
                           <button className="ghost sm" title="Download this run's full workbook (survives sheet overwrites)"
                             onClick={() => run("dl-" + r.id, () => downloadGet(`/api/jobs/${r.id}/export.xlsx`, `leads-${r.campaign || r.id.slice(0, 8)}.xlsx`))}>⬇ Workbook</button>
+                          <select className="ghost sm" defaultValue="" onChange={(e) => {
+                            const profile = e.target.value;
+                            e.target.value = "";
+                            if (!profile) return;
+                            run("dl-profile-" + r.id, () => downloadGet(`/api/jobs/${r.id}/export.csv?profile=${profile}`, `leads-${r.campaign || r.id.slice(0, 8)}-${profile}.csv`));
+                          }}>
+                            <option value="">Export for…</option>
+                            {EXPORT_PROFILES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                          </select>
                           <button className="ghost sm" onClick={() => setViewLeadsRun(viewLeadsRun === r.id ? null : r.id)}>
                             {viewLeadsRun === r.id ? "Hide leads" : "👁 Leads"}
                           </button>

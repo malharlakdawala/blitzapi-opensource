@@ -72,6 +72,28 @@ const ExportBtns = ({ rows, cols, tab }) => rows.length > 0 && (
   </>
 );
 
+// CRM-ready export presets (Phase 6) — remaps the same rows to Instantly/Smartlead/HubSpot's
+// expected import columns via `?profile=` on the existing export endpoints.
+export const EXPORT_PROFILES = [
+  { value: "instantly", label: "Instantly" },
+  { value: "smartlead", label: "Smartlead" },
+  { value: "hubspot", label: "HubSpot" },
+];
+
+export const ExportProfileMenu = ({ rows, cols, tab }) => rows.length > 0 && (
+  <select className="ghost sm" defaultValue="" onChange={(e) => {
+    const profile = e.target.value;
+    e.target.value = "";
+    if (!profile) return;
+    download(`/api/export/csv?profile=${profile}`, { body: { rows, columns: cols, tab }, filename: `${tab}-${profile}.csv` })
+      .then(() => toast(`Exported ${rows.length} rows for ${profile}`, "success"))
+      .catch((err) => toast(String(err.message || err), "error"));
+  }}>
+    <option value="">Export for…</option>
+    {EXPORT_PROFILES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+  </select>
+);
+
 // Shared per-row enrichment (People preview / Staff / Waterfall). Each call spends a Blitz credit;
 // only rows missing that field are touched. Mutates a copy and calls setRows progressively.
 async function enrichPersonRows(rows, setRows, kind) {
@@ -218,6 +240,7 @@ export const PeoplePreview = React.forwardRef(function PeoplePreview({ buildFilt
       <button className="ghost sm" disabled={busy || !rows.length} onClick={enrichCompany}>🏢 Enrich company</button>
       {rows.length >= limit && <button className="ghost sm" disabled={busy} onClick={() => { const l = limit + 25; setLimit(l); doSearch(l); }}>Load more</button>}
       <ExportBtns rows={rows} cols={PREVIEW_EXPORT_COLS} tab="people-preview" />
+      <ExportProfileMenu rows={rows} cols={PREVIEW_EXPORT_COLS} tab="people-preview" />
     </>
   );
 
@@ -421,6 +444,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
             <button className="run" disabled={busy} onClick={() => { setLimit(50); doSearch(50); }}>Search companies</button>
             {rows.length >= limit && <button className="ghost sm" disabled={busy} onClick={() => { const l = limit + 50; setLimit(l); doSearch(l); }}>Load more</button>}
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="companies" />
+            <ExportProfileMenu rows={rows} cols={cols.map((c) => c.key)} tab="companies" />
             {rows.length > 0 && <button className="ghost sm" onClick={() => onSendToWaterfall(rows.map((r) => r.linkedin_url).filter(Boolean))}>🌊 Send to Waterfall</button>}
           </>} />
       </main>
@@ -528,6 +552,7 @@ export function StaffTab({ enums, countryOpts }) {
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="staff" />
+            <ExportProfileMenu rows={rows} cols={cols.map((c) => c.key)} tab="staff" />
           </>} />
       </main>
     </div>
@@ -611,6 +636,7 @@ export function WaterfallTab({ seed }) {
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="waterfall" />
+            <ExportProfileMenu rows={rows} cols={cols.map((c) => c.key)} tab="waterfall" />
           </>} />
       </main>
     </div>
@@ -720,6 +746,7 @@ export function RunLeadsTable({ jobId }) {
             </button>
           )}
           <ExportBtns rows={rows} cols={RUN_LEADS_COLS.map((c) => c.key)} tab="run-leads" />
+          <ExportProfileMenu rows={rows} cols={RUN_LEADS_COLS.map((c) => c.key)} tab="run-leads" />
         </>} />
     </div>
   );

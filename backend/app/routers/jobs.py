@@ -9,9 +9,10 @@ import os
 import re
 import tempfile
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 
+from ..export_profiles import PROFILES, remap_rows
 from ..jobs import JOBS_DIR, manager
 from ..models import RunConfig
 from ..sheets import CANONICAL_HEADER
@@ -113,11 +114,30 @@ async def job_leads(job_id: str, offset: int = 0, limit: int = 100) -> dict:
 
 
 @router.get("/{job_id}/export.xlsx")
-async def export_run_xlsx(job_id: str):
+async def export_run_xlsx(job_id: str, profile: str | None = Query(None)):
     """Download this run's full workbook (one sheet per tab) — survives the Google Sheet being
-    overwritten by later runs. This is the durable per-run deliverable."""
+    overwritten by later runs. This is the durable per-run deliverable.
+
+    `profile` (instantly/smartlead/hubspot) collapses every tab into one flat, remapped "Leads"
+    sheet ready to import into that outreach tool, instead of the tab-per-bucket canonical layout.
+    """
     from openpyxl import Workbook
     rows = _load_run_leads(job_id)
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    if profile:
+        if profile not in PROFILES:
+            raise HTTPException(400, f"unknown export profile '{profile}'")
+        cols, mapped = remap_rows(rows, profile)
+        wb = Workbook(write_only=True)
+        ws = wb.create_sheet("Leads")
+        ws.freeze_panes = "A2"
+        ws.append(cols)
+        for r in mapped:
+            ws.append([_cell(r.get(c, "")) for c in cols])
+        wb.save(path)
+        return FileResponse(path, filename=_fname(job_id, "xlsx"),
+                            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     by_tab: dict[str, list[dict]] = {}
     for r in rows:
         by_tab.setdefault(r.get("_tab", "Raw_Leads"), []).append(r)
@@ -135,18 +155,22 @@ async def export_run_xlsx(job_id: str):
             ws.append([_cell(r.get(c, "")) for c in CANONICAL_HEADER])
     if not wb.sheetnames:                       # every tab empty — still hand back a valid file
         wb.create_sheet("Leads").append(CANONICAL_HEADER)
-    fd, path = tempfile.mkstemp(suffix=".xlsx")
-    os.close(fd)
     wb.save(path)
     return FileResponse(path, filename=_fname(job_id, "xlsx"),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.get("/{job_id}/export.csv")
-async def export_run_csv(job_id: str):
-    """Download this run's leads as one CSV (tab in the first column)."""
+async def export_run_csv(job_id: str, profile: str | None = Query(None)):
+    """Download this run's leads as one CSV (tab in the first column), or — with `profile` set — as
+    a flat CSV remapped to that CRM's expected import columns (no `_tab` column)."""
     rows = _load_run_leads(job_id)
-    cols = ["_tab", *CANONICAL_HEADER]
+    if profile:
+        if profile not in PROFILES:
+            raise HTTPException(400, f"unknown export profile '{profile}'")
+        cols, rows = remap_rows(rows, profile)
+    else:
+        cols = ["_tab", *CANONICAL_HEADER]
     buf = io.StringIO()
     buf.write("﻿")                              # UTF-8 BOM for Excel
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
