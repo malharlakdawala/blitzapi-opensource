@@ -30,6 +30,23 @@ def _user_out(u: dict) -> dict:
     return {"id": u["id"], "username": u["username"], "role": u["role"], "active": u["active"]}
 
 
+def _guard_last_admin(user_id: int) -> None:
+    """Refuse an action that would leave the deployment with no active admin.
+
+    Bootstrap creates exactly ONE admin, so single-admin is the default state, and both "Demote"
+    and "Deactivate" sit next to each other in the admin panel pointed at your own row. Removing
+    that last admin is unrecoverable through the app: /api/users and /api/settings both require
+    admin, so the moment it succeeds nobody can undo it without hand-editing the SQLite file.
+    """
+    actives = [u for u in db.user_list() if u["role"] == "admin" and u["active"]]
+    if len(actives) == 1 and actives[0]["id"] == user_id:
+        raise HTTPException(
+            status_code=409,
+            detail="This is the only active admin — promote another user to admin first, "
+                   "otherwise no one could manage users or settings.",
+        )
+
+
 @router.get("")
 async def list_users() -> dict:
     return {"users": db.user_list()}
@@ -49,6 +66,7 @@ async def create_user(body: NewUser) -> dict:
 
 @router.post("/{user_id}/deactivate")
 async def deactivate(user_id: int) -> dict:
+    _guard_last_admin(user_id)
     if not db.user_set_active(user_id, False):
         raise HTTPException(status_code=404, detail="user not found")
     return {"id": user_id, "active": False}
@@ -74,6 +92,8 @@ async def reset_password(user_id: int, body: PasswordReset) -> dict:
 async def set_role(user_id: int, body: RoleChange) -> dict:
     if body.role not in ("admin", "member"):
         raise HTTPException(status_code=400, detail="role must be 'admin' or 'member'")
+    if body.role != "admin":
+        _guard_last_admin(user_id)
     if not db.user_set_role(user_id, body.role):
         raise HTTPException(status_code=404, detail="user not found")
     return {"id": user_id, "role": body.role}
