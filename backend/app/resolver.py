@@ -96,7 +96,13 @@ async def resolve_one(blitz, d: str) -> dict:
       - method='domain-to-linkedin' / 'name-search'  -> confident, auto-usable match
       - method='suggestion'  -> a likely brand match (name equals the domain) to CONFIRM, not auto-bound
       - method=None          -> unresolved
+
+    An unresolved result additionally carries `error: True` when a Blitz call actually FAILED
+    (bad/missing key, 429, network) rather than Blitz answering "not found". The two look
+    identical from the outside, but only the second is a real answer worth remembering — see the
+    caching note in routers/domains.py.
     """
+    failed = False
     # 1) primary: Blitz domain-to-linkedin
     try:
         r = await blitz.domain_to_linkedin(d)
@@ -104,7 +110,7 @@ async def resolve_one(blitz, d: str) -> dict:
             return {"domain": d, "company_linkedin_url": r["company_linkedin_url"],
                     "company_name": r.get("company_name"), "method": "domain-to-linkedin"}
     except Exception:  # noqa: BLE001
-        pass
+        failed = True
 
     # 1b) redirect probe: the site may redirect to a different domain (rebrand/acquisition, or
     #     shop.x -> x that Blitz doesn't index). Retry domain-to-linkedin on the destination.
@@ -117,7 +123,7 @@ async def resolve_one(blitz, d: str) -> dict:
                         "company_name": r.get("company_name"), "method": "domain-to-linkedin",
                         "note": f"followed redirect {d} -> {final}"}
         except Exception:  # noqa: BLE001
-            pass
+            failed = True
 
     # 2) fallback: company name search. Accept auto only on an exact/subdomain website match;
     #    else remember a name-exact brand hit as a suggestion (needs user confirmation).
@@ -131,6 +137,7 @@ async def resolve_one(blitz, d: str) -> dict:
         try:
             results = await blitz.search_companies(nm, max_results=25)
         except Exception:  # noqa: BLE001
+            failed = True
             continue
         for c in results:
             if not c.get("linkedin_url"):
@@ -150,4 +157,7 @@ async def resolve_one(blitz, d: str) -> dict:
                               "method": "suggestion"}
     if suggestion:
         return suggestion
-    return {"domain": d, "company_linkedin_url": None, "company_name": None, "method": None}
+    out = {"domain": d, "company_linkedin_url": None, "company_name": None, "method": None}
+    if failed:
+        out["error"] = True
+    return out
