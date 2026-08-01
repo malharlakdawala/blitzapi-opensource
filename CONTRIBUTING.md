@@ -1,5 +1,18 @@
 # Contributing
 
+Thanks for considering a contribution to BlitzProspector! This project runs on outside contributions
+— filters, verifier providers, export profiles, and bug fixes are all welcome. Participation is
+governed by the `CODE_OF_CONDUCT.md`.
+
+## Reporting bugs / requesting features
+
+Use the [issue tracker](https://github.com/malharlakdawala/blitzapi-opensource/issues) — the bug
+report and feature request templates will prompt you for what's needed. Check open issues first,
+especially anything tagged
+[`good first issue`](https://github.com/malharlakdawala/blitzapi-opensource/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+or [`help wanted`](https://github.com/malharlakdawala/blitzapi-opensource/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22),
+in case something's already in flight.
+
 ## Development setup
 
 Backend (FastAPI):
@@ -23,6 +36,12 @@ Run the test suite before submitting a PR:
 cd backend && pytest -q
 ```
 
+## Submitting a pull request
+
+CI (`.github/workflows/ci.yml`) runs the backend test suite and a frontend build on every PR — make
+sure both pass locally first. Fill in the PR template (what changed, how you tested it, and link the
+issue it closes if there is one); small, focused PRs are easier to review than large ones.
+
 ## Adding a new email-verification provider
 
 Email verification is pluggable (`backend/app/verifiers/`). To add a provider:
@@ -42,6 +61,22 @@ Email verification is pluggable (`backend/app/verifiers/`). To add a provider:
 With no provider configured (`MV_API_KEY` unset and `EMAIL_VERIFIER_PROVIDER` unset),
 `get_verifier()` returns a `NoopVerifier` — every email comes back `result: "unknown"`,
 `sendable_mv: False`, and no outbound HTTP request is made.
+
+## Adding a new CRM export profile
+
+Column-mapped exports (Instantly/Smartlead/HubSpot-style CSV imports) are a plain dict registry in
+`backend/app/export_profiles.py` — no code changes needed elsewhere on the backend. To add one:
+
+1. Add an entry to `PROFILES` in `backend/app/export_profiles.py`: keys are the target column names
+   your CRM expects on import, values are an ordered list of source keys to pull from (rows can come
+   from either the canonical workbook headers, e.g. `"First Name"`, or the raw Blitz field names,
+   e.g. `"first_name"` — list both so the profile works from either call site).
+2. Add a matching entry to `LABELS` (used for logging/messages).
+3. Add it to `EXPORT_PROFILES` in `frontend/src/modes.jsx` (`{ value: "yourcrm", label: "Your CRM" }`)
+   so it shows up in the export dropdown.
+
+That's it — `/api/export/csv?profile=yourcrm` and `/api/export/xlsx?profile=yourcrm` pick it up
+automatically via the registry.
 
 ## Filter field reference
 

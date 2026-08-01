@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in BlitzProspector isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug! The more detail you give, the faster this gets fixed.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps so someone else can hit the same bug.
+      placeholder: |
+        1. Go to '...'
+        2. Set filter '...'
+        3. Run a pull
+        4. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs / screenshots
+      description: Backend logs (`docker compose logs backend`), browser console output, or screenshots. This will be rendered as code automatically.
+      render: shell
+
+  - type: input
+    id: version
+    attributes:
+      label: Deployment
+      description: How are you running BlitzProspector? (Docker Compose, Render, separate frontend/backend, commit SHA if built from source)
+      placeholder: e.g. Docker Compose, commit d2681ec
+
+  - type: dropdown
+    id: browsers
+    attributes:
+      label: Where does this happen?
+      multiple: true
+      options:
+        - Backend / API
+        - Frontend / UI
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Config quirks, which email verifier / export target you're using, etc.

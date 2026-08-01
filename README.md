@@ -1,5 +1,9 @@
 # BlitzProspector
 
+[![CI](https://github.com/malharlakdawala/blitzapi-opensource/actions/workflows/ci.yml/badge.svg)](https://github.com/malharlakdawala/blitzapi-opensource/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Good first issues](https://img.shields.io/github/issues/malharlakdawala/blitzapi-opensource/good%20first%20issue)](https://github.com/malharlakdawala/blitzapi-opensource/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+
 An open-source, self-hosted, Apollo-style lead-sourcing UI for [Blitz API](https://www.blitz-api.ai/).
 Search people and companies, filter like Apollo's own search, verify emails, and export straight to
 CSV/XLSX or a CRM-ready import template — no LLM, no hosted SaaS account, no vendor lock-in. Bring
@@ -119,7 +123,10 @@ Deferred, not built yet — contributions welcome:
 ## Contributing
 
 See `CONTRIBUTING.md` — includes local dev setup, how to add a new email-verification provider, and
-a full filter-field reference.
+a full filter-field reference. Check the [issue tracker](https://github.com/malharlakdawala/blitzapi-opensource/issues)
+for open work, including anything tagged
+[`good first issue`](https://github.com/malharlakdawala/blitzapi-opensource/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+By participating, you agree to abide by the `CODE_OF_CONDUCT.md`.
 
 ## License
 
