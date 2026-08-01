@@ -345,7 +345,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         <div className="grouphdr grouphdr-row">Company filters
           <button type="button" className="clear-link" onClick={() => { setF(EMPTY_CO); setTam(null); setRows([]); }}>Clear all</button>
         </div>
-        <Sec title="Industry &amp; keywords" open={true}>
+        <Sec title="🏭 Industry &amp; keywords" open={true}>
           <label>Industries (include)</label>
           <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
           <label>Industries (exclude)</label>
@@ -355,7 +355,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
           <label>Keywords (exclude)</label>
           <MultiSelect options={[]} value={f.keywords_exclude} onChange={(v) => set("keywords_exclude", v)} placeholder="exclude…" />
         </Sec>
-        <Sec title="Size, type &amp; founded">
+        <Sec title="🏢 Size, type &amp; founded">
           <label>LinkedIn size bracket <span className="hint">matches Blitz Prospector</span></label>
           <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
           <label>Exact headcount <span className="hint">stricter — actual employee count</span></label>
@@ -374,13 +374,13 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
             <input type="number" className="num" placeholder="to e.g. 2024" value={f.founded_max} onChange={(e) => set("founded_max", e.target.value)} />
           </div>
         </Sec>
-        <Sec title="Company name" open={true}>
+        <Sec title="🏷 Company name" open={true}>
           <label>Company name (include)</label>
           <MultiSelect options={[]} value={f.names} onChange={(v) => set("names", v)} placeholder="Acme…" />
           <label>Company name (exclude)</label>
           <MultiSelect options={[]} value={f.names_exclude} onChange={(v) => set("names_exclude", v)} placeholder="exclude…" />
         </Sec>
-        <Sec title="HQ location">
+        <Sec title="🏙 HQ location">
           <label>HQ countries</label>
           <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
           <label>HQ states / provinces</label>
@@ -392,11 +392,11 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
           <label>Continents</label>
           <Chips options={enums?.continents} sel={f.hq_continents} onT={(o) => set("hq_continents", toggle(f.hq_continents, o))} />
         </Sec>
-        <Sec title="Reach">
+        <Sec title="📶 Reach">
           <label>Min LinkedIn followers</label>
           <input type="number" className="num" placeholder="e.g. 1000" value={f.min_followers} onChange={(e) => set("min_followers", e.target.value)} />
         </Sec>
-        <Sec title="Revenue, funding &amp; spend">
+        <Sec title="💰 Revenue, funding &amp; spend">
           <label>Annual revenue ($) <span className="hint">min / max</span></label>
           <div className="row"><input type="number" className="num" placeholder="min" value={f.revenue_min} onChange={(e) => set("revenue_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.revenue_max} onChange={(e) => set("revenue_max", e.target.value)} /></div>
           <label>Total funding raised ($)</label>
@@ -414,7 +414,7 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
           <label>Estimated ad spend ($/mo)</label>
           <div className="row"><input type="number" className="num" placeholder="min" value={f.adspend_min} onChange={(e) => set("adspend_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.adspend_max} onChange={(e) => set("adspend_max", e.target.value)} /></div>
         </Sec>
-        <Sec title="Traffic &amp; industry codes">
+        <Sec title="📈 Traffic &amp; industry codes">
           <label>Estimated web traffic (visits/mo) <span className="hint">min / max</span></label>
           <div className="row"><input type="number" className="num" placeholder="min e.g. 50000" value={f.traffic_min} onChange={(e) => set("traffic_min", e.target.value)} /><input type="number" className="num" placeholder="max" value={f.traffic_max} onChange={(e) => set("traffic_max", e.target.value)} /></div>
           <label>NAICS codes — include <span className="hint">e.g. 541511</span></label>
@@ -428,6 +428,10 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         </Sec>
       </aside>
       <main>
+        <div className="pagehead">
+          <div className="pagehead-title">Companies</div>
+          <div className="pagehead-sub">Search companies directly by industry, size, keywords, HQ and type.</div>
+        </div>
         {err && <div className="err">{err}</div>}
         {tam != null && <div className="card">
           <div className="tam"><b>{tam.total_results.toLocaleString()}</b> companies match your filters <span className="hint">(your total audience — “TAM”)</span></div>
@@ -440,8 +444,8 @@ export function CompaniesTab({ enums, countryOpts, onSendToWaterfall }) {
         </div>}
         <ResultsTable title="Companies" columns={cols} rows={rows} busy={busy}
           toolbar={<>
-            <button className="primary" disabled={busy} onClick={() => run(async () => setTam(await api.countCompanies(filters())))}>📊 Check TAM</button>
-            <button className="run" disabled={busy} onClick={() => { setLimit(50); doSearch(50); }}>Search companies</button>
+            <button className="ghost sm" disabled={busy} onClick={() => run(async () => setTam(await api.countCompanies(filters())))}>📊 Check TAM</button>
+            <button className="ghost sm" disabled={busy} onClick={() => { setLimit(50); doSearch(50); }}>Search companies</button>
             {rows.length >= limit && <button className="ghost sm" disabled={busy} onClick={() => { const l = limit + 50; setLimit(l); doSearch(l); }}>Load more</button>}
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="companies" />
             <ExportProfileMenu rows={rows} cols={cols.map((c) => c.key)} tab="companies" />
@@ -517,20 +521,20 @@ export function StaffTab({ enums, countryOpts }) {
         <div className="grouphdr grouphdr-row">Company Staff (employee finder)
           <button type="button" className="clear-link" onClick={() => { setCompany([]); setResolveMsg(null); setLevels([]); setFunctions([]); setCountries([]); setRegions([]); setMinConn(""); setRows([]); setMeta(null); }}>Clear all</button>
         </div>
-        <Sec title="Company" open={true}>
+        <Sec title="🏢 Company" open={true}>
           <label>Company LinkedIn URL or domain</label>
           <MultiSelect options={[]} value={company} onChange={(v) => { setCompany(v.slice(-1)); setResolveMsg(null); }} placeholder="linkedin.com/company/acme  OR  acme.com" />
           <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !cv} onClick={resolveDomain}>Resolve domain → company</button>
           {resolveMsg && <div className={resolveMsg.review ? "warn" : resolveMsg.ok ? "okmsg" : "warn"} style={{ marginTop: 6, wordBreak: "break-all" }}>{resolveMsg.text}
             {resolveMsg.review && resolveMsg.url && <> <a href={resolveMsg.url} target="_blank" rel="noreferrer">verify ↗</a></>}</div>}
         </Sec>
-        <Sec title="Who to find" open={true}>
+        <Sec title="🔍 Who to find" open={true}>
           <label>Seniority</label>
           <Chips options={enums?.job_levels} sel={levels} onT={(o) => setLevels(toggle(levels, o))} />
           <label>Function</label>
           <Chips options={enums?.job_functions} sel={functions} onT={(o) => setFunctions(toggle(functions, o))} />
         </Sec>
-        <Sec title="Location &amp; reach">
+        <Sec title="📍 Location &amp; reach">
           <label>Countries</label>
           <MultiSelect options={countryOpts} value={countries} onChange={setCountries} placeholder="Country…" />
           <label>Sales regions</label>
@@ -540,12 +544,16 @@ export function StaffTab({ enums, countryOpts }) {
         </Sec>
       </aside>
       <main>
+        <div className="pagehead">
+          <div className="pagehead-title">Company Staff</div>
+          <div className="pagehead-sub">Find people at a specific company (employee finder).</div>
+        </div>
         {err && <div className="err">{err}</div>}
         {meta?.error && <div className="warn">{meta.error}</div>}
         <ResultsTable title="Staff" columns={cols} rows={rows} busy={busy}
           empty="Enter a company and Search."
           toolbar={<>
-            <button className="run" disabled={busy || !cv} onClick={() => fetchPage(1)}>Search</button>
+            <button className="ghost sm" disabled={busy || !cv} onClick={() => fetchPage(1)}>Search</button>
             {meta && <span className="hint">{rows.length} loaded{meta.total_pages ? ` · page ${meta.page} / ${meta.total_pages}` : ""}</span>}
             {meta && (meta.total_pages ? page < meta.total_pages : (meta.results || []).length > 0) &&
               <button className="ghost sm" disabled={busy} onClick={() => fetchPage(page + 1, true)}>Load more</button>}
@@ -598,13 +606,13 @@ export function WaterfallTab({ seed }) {
           <button type="button" className="clear-link" onClick={() => { setUrls(""); setMaxPer(3); setEnforceCurrent(true); setAutoEmail(true); setAutoCompany(true); setTiers([{ include: [], exclude: [], headline: false }]); setRows([]); setStale(0); }}>Clear all</button>
         </div>
         <p className="lookup-desc" style={{ margin: "0 0 6px" }}>Finds the best decision-maker per company using an ordered title cascade: <b>tier 1 first</b>, falling through to lower tiers if nobody matches.</p>
-        <Sec title="Target companies" open={true}>
+        <Sec title="🏢 Target companies" open={true}>
           <label>Target company LinkedIn URLs <span className="hint">one per line — runs the cascade for each</span></label>
           <textarea rows={4} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://linkedin.com/company/acme" />
           <label>Max matches per company</label>
           <input type="number" min={1} max={10} className="num" value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
         </Sec>
-        <Sec title="Title cascade" note="tier 1 = highest priority" open={true}>
+        <Sec title="🪜 Title cascade" note="tier 1 = highest priority" open={true}>
           {tiers.map((t, i) => (
             <div className="sec tier" key={i} style={{ marginBottom: 8 }}>
               <div className="secsum" style={{ cursor: "default" }}>Tier {i + 1}
@@ -620,19 +628,23 @@ export function WaterfallTab({ seed }) {
           ))}
           <button className="ghost sm" onClick={() => setTiers([...tiers, { include: [], exclude: [], headline: false }])}>+ Add tier</button>
         </Sec>
-        <Sec title="On run" open={true}>
+        <Sec title="⚙ On run" open={true}>
           <label className="check"><input type="checkbox" checked={autoEmail} onChange={(e) => setAutoEmail(e.target.checked)} /> Enrich verified emails</label>
           <label className="check"><input type="checkbox" checked={autoCompany} onChange={(e) => setAutoCompany(e.target.checked)} /> Add industry + exact company size</label>
           <label className="check"><input type="checkbox" checked={enforceCurrent} onChange={(e) => setEnforceCurrent(e.target.checked)} /> Only current role <span className="hint">drops a match based on a past, not current, title</span></label>
         </Sec>
       </aside>
       <main>
+        <div className="pagehead">
+          <div className="pagehead-title">Waterfall ICP</div>
+          <div className="pagehead-sub">Tiered decision-maker cascade across a company list.</div>
+        </div>
         {err && <div className="err">{err}</div>}
         {enforceCurrent && stale > 0 && <div className="warn">⚠ {stale} contact(s) matched only a <b>past</b> role (flagged “past” below) — verify before using.</div>}
         <ResultsTable title="Waterfall results" columns={cols} rows={rows} busy={busy}
           empty="Add target companies + a cascade, then Run."
           toolbar={<>
-            <button className="run" disabled={busy || !splitList(urls).length} onClick={go}>🌊 Run waterfall</button>
+            <button className="ghost sm" disabled={busy || !splitList(urls).length} onClick={go}>🌊 Run waterfall</button>
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichPersonRows(rows, setRows, "email"))}>✉ Enrich emails</button>
             <button className="ghost sm" disabled={busy || !rows.length} onClick={() => run(() => enrichCompanyForRows(rows, setRows))}>🏢 Enrich company</button>
             <ExportBtns rows={rows} cols={cols.map((c) => c.key)} tab="waterfall" />
@@ -698,7 +710,10 @@ function LookupCard({ card }) {
 export function LookupsTab() {
   return (
     <div className="lookups">
-      <div className="grouphdr">Lookups <span className="hint">one-off enrichment — each tool runs on its own</span></div>
+      <div className="pagehead">
+        <div className="pagehead-title">Lookups</div>
+        <div className="pagehead-sub">One-off enrichment — each tool runs on its own.</div>
+      </div>
       <div className="lookup-grid">
         {LOOKUP_CARDS.map((c) => <LookupCard key={c.title} card={c} />)}
       </div>

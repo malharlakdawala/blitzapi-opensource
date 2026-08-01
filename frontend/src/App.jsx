@@ -14,12 +14,12 @@ const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...a
 // MultiSelect inside keeps its typed text + selections.
 
 const TABS = [
-  { id: "people", label: "People" },
-  { id: "companies", label: "Companies" },
-  { id: "staff", label: "Company Staff" },
-  { id: "waterfall", label: "Waterfall ICP" },
-  { id: "lookups", label: "Lookups" },
-  { id: "pulls", label: "Pulls" },
+  { id: "people", label: "People", short: "People", icon: "👤" },
+  { id: "companies", label: "Companies", short: "Companies", icon: "🏢" },
+  { id: "staff", label: "Company Staff", short: "Staff", icon: "👥" },
+  { id: "waterfall", label: "Waterfall ICP", short: "Waterfall", icon: "🌊" },
+  { id: "lookups", label: "Lookups", short: "Lookups", icon: "🔎" },
+  { id: "pulls", label: "Pulls", short: "Pulls", icon: "📥" },
 ];
 const COMING = {
   companies: "Search companies directly by industry, size, keywords, HQ and type.",
@@ -405,7 +405,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             || runs.some((r) => ["queued", "running", "cancelling"].includes(r.status)));
           return (
             <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => setTab(t.id)}>
-              {t.label}{running && <span className="runningdot" title="a pull is running" />}
+              <span className="tab-ic">{t.icon}</span>{t.label}{running && <span className="runningdot" title="a pull is running" />}
             </button>
           );
         })}
@@ -435,7 +435,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
           <div className="grouphdr grouphdr-row">Person filters
             <button type="button" className="clear-link" onClick={() => { setF(empty); setTam(null); setEstimate(null); setResolvedUrls([]); setSuggestions([]); setConfirmedSug([]); setUnresolved([]); setSelectedPreset(""); }}>Clear all</button>
           </div>
-          <Sec title="Job titles" open={true}>
+          <Sec title="💼 Job titles" open={true}>
             <label>Include titles</label>
             <MultiSelect options={[]} value={f.titles} onChange={(v) => set("titles", v)} placeholder="Type or paste a list — commas, or one per line" />
             <label>Exclude titles</label>
@@ -446,14 +446,14 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <div className="hint">Checked per-lead at Preview / Pull — Blitz can't filter this server-side, so <b>TAM won't change</b>. Use <b>📐 Title-match</b> to estimate how many are current-role.</div>
           </Sec>
 
-          <Sec title="Seniority &amp; function">
+          <Sec title="🎖 Seniority &amp; function">
             <label>Seniority</label>
             <Chips options={enums?.job_levels} sel={f.job_levels} onT={(o) => set("job_levels", toggle(f.job_levels, o))} />
             <label>Function</label>
             <Chips options={enums?.job_functions} sel={f.job_functions} onT={(o) => set("job_functions", toggle(f.job_functions, o))} />
           </Sec>
 
-          <Sec title="Person location">
+          <Sec title="📍 Person location">
             <label>Countries</label>
             <MultiSelect options={countryOpts} value={f.countries} onChange={(v) => set("countries", v)} placeholder="Search country…" />
             <label>Countries — exclude</label>
@@ -467,7 +467,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <label>Min LinkedIn connections</label>{numF("min_connections", "e.g. 500")}
           </Sec>
 
-          <Sec title="Education">
+          <Sec title="🎓 Education">
             <label>Education — include <span className="hint">school / degree phrases, e.g. “Stanford”, “MBA”</span></label>
             <MultiSelect options={[]} value={f.education} onChange={(v) => set("education", v)} placeholder="Stanford, MIT, MBA…" />
             <label>Education — exclude</label>
@@ -476,7 +476,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
           </Sec>
 
           <div className="grouphdr">Company filters</div>
-          <Sec title="Company size">
+          <Sec title="🏢 Company size">
             <label>LinkedIn size bracket <span className="hint">how Blitz groups size — matches Blitz Prospector</span></label>
             <Chips options={enums?.employee_ranges} sel={f.employee_ranges} onT={(o) => set("employee_ranges", toggle(f.employee_ranges, o))} />
             <label>Exact headcount <span className="hint">stricter — filters on actual employee count</span></label>
@@ -486,7 +486,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             )}
           </Sec>
 
-          <Sec title="Industry">
+          <Sec title="🏭 Industry">
             <label>Include industries <span className="hint">{enums ? enums.industries.length : "…"} options</span></label>
             <MultiSelect options={enums?.industries || []} value={f.industries} onChange={(v) => set("industries", v)} placeholder="Search / paste industries…" />
             <label>Exclude industries</label>
@@ -500,7 +500,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <div className="hint">Pick from the list so each maps to Blitz exactly.</div>
           </Sec>
 
-          <Sec title="Company details">
+          <Sec title="🗂 Company details">
             <label>Keywords</label>
             <MultiSelect options={[]} value={f.keywords} onChange={(v) => set("keywords", v)} placeholder="fintech, payments…" />
             <label>Keywords — exclude</label>
@@ -518,7 +518,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <label>Min company LinkedIn followers</label>{numF("min_followers", "e.g. 1000")}
           </Sec>
 
-          <Sec title="Revenue, funding &amp; spend">
+          <Sec title="💰 Revenue, funding &amp; spend">
             <label>Annual revenue ($) <span className="hint">min / max</span></label>
             <div className="row">{numF("revenue_min", "min e.g. 1000000")}{numF("revenue_max", "max")}</div>
             <label>Total funding raised ($)</label>
@@ -537,7 +537,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <div className="row">{numF("adspend_min", "min")}{numF("adspend_max", "max")}</div>
           </Sec>
 
-          <Sec title="Traffic &amp; industry codes">
+          <Sec title="📈 Traffic &amp; industry codes">
             <label>Estimated web traffic (visits/mo) <span className="hint">exact min / max</span></label>
             <div className="row">{numF("traffic_min", "min e.g. 50000")}{numF("traffic_max", "max")}</div>
             <label>Web traffic tier <span className="hint">preset — used if min/max above are blank</span></label>
@@ -557,7 +557,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <MultiSelect options={[]} value={f.sic_exclude} onChange={(v) => set("sic_exclude", v)} placeholder="…" />
           </Sec>
 
-          <Sec title="Company website / URLs">
+          <Sec title="🔗 Company website / URLs">
             <label>Company website URLs {f.domains.length > 0 && <span className="pf">{f.domains.length} pasted</span>}{(resolvedUrls.length + acceptedSug.length) > 0 && <span className="pf">{resolvedUrls.length + acceptedSug.length} resolved</span>}</label>
             <MultiSelect options={[]} value={f.domains} onChange={(v) => { set("domains", v); setResolvedUrls([]); setSuggestions([]); setConfirmedSug([]); setUnresolved([]); setResolveInfo(null); }} placeholder="Paste domains — acme.com, foo.io …" />
             <button className="ghost sm" style={{ marginTop: 8 }} disabled={busy || !f.domains.length} onClick={resolveDomains}>{busy === "domains" ? "Resolving…" : "Resolve domains → companies"}</button>
@@ -608,7 +608,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
             <MultiSelect options={[]} value={f.company_urls} onChange={(v) => set("company_urls", v)} placeholder="Paste LinkedIn company URLs — one per line…" />
           </Sec>
 
-          <Sec title="Company HQ location">
+          <Sec title="🏙 Company HQ location">
             <label>HQ countries</label>
             <MultiSelect options={countryOpts} value={f.hq_countries} onChange={(v) => set("hq_countries", v)} placeholder="HQ country…" />
             <label>HQ states / provinces</label>
@@ -622,7 +622,7 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
           </Sec>
 
           <div className="grouphdr">Campaign &amp; delivery</div>
-          <Sec title="Enrichment &amp; tenure">
+          <Sec title="⏱ Enrichment &amp; tenure">
             <label className="check"><input type="checkbox" checked readOnly disabled /> Enrich verified emails <span className="hint">always on — the core deliverable (Blitz reveal + verify)</span></label>
             <label className="check"><input type="checkbox" checked={enrichCompany} onChange={(e) => setEnrichCompany(e.target.checked)} /> Add industry + exact company size <span className="hint">~1 credit per unique company, cached</span></label>
             <label className="check"><input type="checkbox" checked={enrichPhones} onChange={(e) => setEnrichPhones(e.target.checked)} /> Enrich phone numbers <span className="hint">US-only, ~5 credits</span></label>
@@ -647,6 +647,10 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
         {(tab === "people" || tab === "pulls") && (
         <main className={tab === "people" ? "" : "full"}>
           {tab === "people" && (<>
+          <div className="pagehead">
+            <div className="pagehead-title">People search</div>
+            <div className="pagehead-sub">Find and verify individual contacts, then export or run a full pull.</div>
+          </div>
           {filterIssues.length > 0 && (
             <div className="card">
               <div className="jobhdr">🔎 Filter check <span className="hint">review before Check TAM so the count reflects every filter</span></div>
@@ -656,18 +660,13 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
           {filterIssues.length === 0 && (f.industries.length + f.countries.length + f.hq_countries.length) > 0 && (
             <div className="okmsg" style={{ marginBottom: 12 }}>✓ Filters validated — every enum-bound filter maps to Blitz.</div>
           )}
-          {/* Row 1 — size/sample checks, fixed order, never wraps (scrolls if ever too narrow) */}
+          {/* Single row — every People-tab action lives here in one line (wraps if the viewport is too narrow) */}
           <div className="actionrow">
-            <button className="primary" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
+            <button className="ghost sm" disabled={busy} title="Reads the total audience size — costs 1 credit" onClick={checkTam}>{busy === "tam" ? "Checking…" : "📊 Check TAM (audience size)"}</button>
             <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many hold the title NOW vs. only in a past role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "title", ...(await api.estimateTitleMatch(buildFilters())) }))}>📐 Title-match</button>
             <button className="ghost sm" disabled={busy} title="Samples up to 50 real matches to estimate how many are actually new in role — up to ~50 credits" onClick={() => run("est", async () => setEstimate({ type: "tenure", ...(await api.estimateTenure(buildFilters(), Number(tenureDays) || 365)) }))}>🗓 Tenure</button>
-            <button className="primary" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
-            {filterIssues.length > 0 && <span className="hint" style={{ color: "var(--amber)" }}>⚠ {filterIssues.length} filter issue(s) below</span>}
-          </div>
-          {/* Always-visible TAM readout right under the button — so the count never hides below the run summary */}
-          {tam && <div className="tamline">TAM: <b>{tam.total_results.toLocaleString()}</b> <span className="hint">people match your filters</span></div>}
-          {/* Row 2 — the costly pull action, right-aligned, on its own fixed row */}
-          <div className="actionrow pullrow">
+            <button className="ghost sm" disabled={busy} title="Sample & enrich a live preview (1 credit per enrich)" onClick={() => previewRef.current && previewRef.current.preview()}>🔎 Preview matches</button>
+            <span className="actiondiv" />
             <span className="step">Step 2 · pull</span>
             <div className="goal"><label>Leads</label><input type="number" min={1} max={50000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
             <div className="goal"><label title="Max leads to keep per company. 0 = unlimited (recommended for volume).">Max/co</label><input type="number" min={0} max={9999} value={maxPerCompany} onChange={(e) => setMaxPerCompany(e.target.value)} placeholder="∞" /></div>
@@ -683,6 +682,9 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
               </button>
             )}
           </div>
+          {filterIssues.length > 0 && <div className="hint" style={{ color: "var(--amber)", marginBottom: 6 }}>⚠ {filterIssues.length} filter issue(s) below</div>}
+          {/* Always-visible TAM readout right under the row — so the count never hides below the run summary */}
+          {tam && <div className="tamline">TAM: <b>{tam.total_results.toLocaleString()}</b> <span className="hint">people match your filters</span></div>}
 
           {waking && <div className="err banner-amber">⏳ Connecting to the backend…</div>}
           {err && <div className="err">{err}</div>}
@@ -795,6 +797,12 @@ export default function App({ user, onLogout, onOpenAdmin, onOpenSettings, theme
           {!tam && !job && <div className="empty">Set your filters on the left, then:<br /><b>📊 Check TAM</b> = how many people match · <b>🔎 Preview matches</b> = see a live sample · <b>🚀 Run pull</b> = collect, verify &amp; export them all.</div>}
           </>)}
 
+          {tab === "pulls" && (
+            <div className="pagehead">
+              <div className="pagehead-title">Pulls</div>
+              <div className="pagehead-sub">Every run you've started, with exports and resume/cancel controls.</div>
+            </div>
+          )}
           {tab === "pulls" && err && <div className="err">{err}</div>}
           {tab === "pulls" && runs.length === 0 && <div className="empty">No pulls yet — run one from the <b>People</b> tab.</div>}
 
