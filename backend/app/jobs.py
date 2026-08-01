@@ -705,8 +705,12 @@ class JobManager:
                         company_cache[cu] = {}
             lead.update({k: v for k, v in company_cache[cu].items() if v})
         # 2) email reveal
+        # BLITZ_REVEAL_EMAILS is a deployment-level kill-switch and must be able to VETO the
+        # per-run flag: .env.example sells it as "turn off to save credits during testing", so a
+        # self-hoster who sets it false and then starts a run (reveal_emails defaults to True)
+        # would otherwise still be billed for every reveal.
         email = ""
-        if cfg.reveal_emails and lead.get("linkedin_url"):
+        if cfg.reveal_emails and get_settings().blitz_reveal_emails and lead.get("linkedin_url"):
             try:
                 er = await blitz.enrich_email(lead["linkedin_url"])
                 if er.get("found"):
