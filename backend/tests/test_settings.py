@@ -7,8 +7,22 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import db
-from app.config import get_effective_settings
+from app.config import Settings, get_effective_settings
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def blank_env(monkeypatch):
+    """Pin the env layer to blanks so these tests don't depend on the developer's backend/.env.
+
+    env_override is computed from the real environment, so following the README quick start
+    (a real BLITZ_API_KEY in backend/.env) used to make test_admin_can_write_and_read_back_settings
+    fail on a correct checkout. CI only stayed green because it has no .env file.
+    """
+    blank = Settings(_env_file=None, blitz_api_key="", email_verifier_provider="", mv_api_key="",
+                     google_sheet_id="", google_service_account_json="")
+    monkeypatch.setattr("app.routers.settings.get_settings", lambda: blank)
+    return blank
 
 
 @pytest.fixture
