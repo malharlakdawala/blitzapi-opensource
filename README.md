@@ -58,12 +58,24 @@ volume across restarts.
 | | |
 |---|---|
 | **Bootstrap / login**<br>![Login](docs/screenshots/login.png) | **Search & filters**<br>![Search](docs/screenshots/search.png) |
-| **Pulls (in-app results)**<br>![Results](docs/screenshots/results.png) | **Settings** (admin-only)<br>![Settings](docs/screenshots/settings.png) |
+| **Search with a completed pull**<br>![Search results](docs/screenshots/search-results.png) | **Pulls (in-app results)**<br>![Results](docs/screenshots/results.png) |
+| **Pulls with completed runs**<br>![Pulls completed](docs/screenshots/pulls-completed.png) | **Settings** (admin-only)<br>![Settings](docs/screenshots/settings.png) |
 | **Admin panel**<br>![Admin](docs/screenshots/admin.png) | |
 
-The Pulls screenshot above shows the empty state — it was captured without a live Blitz API key
-(none was available in the environment that generated these screenshots), so no real pull had run
-yet. Functionally, a completed pull renders a paginated table in the same spot via `RunLeadsTable`.
+## Sample outputs
+
+A completed pull exports to CSV/XLSX with one row per contact. Below is a redacted sample (real
+names, emails, companies, and LinkedIn URLs are synthesized; only the `title`/`city`/`country`
+distribution is real) — the full file is at
+[`docs/samples/CXOs_USA_sample.csv`](docs/samples/CXOs_USA_sample.csv).
+
+| email | first_name | last_name | company_name | title | city | country |
+|---|---|---|---|---|---|---|
+| alex.rivers@nimbuslabs.example | Alex | Rivers | Nimbus Labs | CEO | Eagle | US |
+| jordan.calloway@cobaltrobotics.example | Jordan | Calloway | Cobalt Robotics | Co-founder CEO | Santa Clara | US |
+| taylor.jennings@latticenetworks.example | Taylor | Jennings | Lattice Networks | Co-founder & CEO | Miami-Fort Lauderdale | US |
+| morgan.quinlan@vectorworks.example | Morgan | Quinlan | Vector Works | Founder CEO | — | US |
+| casey.yardley@harbortechnologies.example | Casey | Yardley | Harbor Technologies | Founder & CEO | Walnut Creek | US |
 
 ## Configuration
 
