@@ -31,6 +31,12 @@ runs/
 node_modules/
 frontend/dist/
 frontend/.vite/
+# build output the Dockerfile stages into the backend image (and that a local non-Docker run
+# recreates by hand) — served by app/main.py, never source
+backend/frontend_dist/
+
+# local run logs
+*.log
 
 # OS / editor
 .DS_Store
@@ -53,3 +59,11 @@ stop-reason-exhausted.png
 *.png
 !docs/screenshots/*.png
 *.dark.bak
+
+# Playwright E2E
+/test-results/
+/e2e-report/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+backend/data/e2e.sqlite3

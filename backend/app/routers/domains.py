@@ -45,10 +45,17 @@ async def resolve(body: DomainsIn) -> dict:
     if to_fetch:
         async with BlitzClient() as blitz:
             fresh = await asyncio.gather(*(resolve_one(blitz, d) for d in to_fetch))
-        try:
-            await asyncio.to_thread(db.domain_cache_put_many, [(r["domain"], r) for r in fresh], DOMAIN_RESOLVER_VERSION)
-        except Exception:  # noqa: BLE001
-            pass
+        # NEVER cache a miss that came from a failed Blitz call. The cache has no TTL (only a
+        # DOMAIN_RESOLVER_VERSION bump clears it), so caching an error-induced miss poisons that
+        # domain permanently. The first-run sequence in the README makes this easy to hit: start
+        # the container before setting BLITZ_API_KEY, resolve some domains, get zero matches, then
+        # add the key — without this guard those domains stay "unresolved" forever.
+        cacheable = [(r["domain"], r) for r in fresh if not r.get("error")]
+        if cacheable:
+            try:
+                await asyncio.to_thread(db.domain_cache_put_many, cacheable, DOMAIN_RESOLVER_VERSION)
+            except Exception:  # noqa: BLE001
+                pass
 
     # Reassemble in the original paste order: cached hits + freshly resolved.
     fresh_by_domain = {r["domain"]: r for r in fresh}
@@ -59,9 +66,12 @@ async def resolve(body: DomainsIn) -> dict:
     matches: list[dict] = []
     suggestions: list[dict] = []     # likely brand match, needs user confirmation
     unresolved: list[str] = []
+    failed: list[str] = []           # couldn't be CHECKED (Blitz error), vs genuinely no match
     via_domain = via_name = 0
     for r in results:
         method = r.get("method")
+        if r.get("error"):
+            failed.append(r["domain"])
         if method in ("domain-to-linkedin", "name-search"):
             resolved_urls.append(r["company_linkedin_url"])
             matches.append({"domain": r["domain"], "company_linkedin_url": r["company_linkedin_url"],
@@ -85,5 +95,8 @@ async def resolve(body: DomainsIn) -> dict:
         "matches": matches,
         "suggestions": suggestions,
         "unresolved": unresolved,
+        # subset of `unresolved` that errored rather than genuinely not matching — these are
+        # retryable (and deliberately not cached), so the UI can say "retry" instead of "no match"
+        "failed": failed,
         "by_method": {"domain_to_linkedin": via_domain, "name_search": via_name},
     }

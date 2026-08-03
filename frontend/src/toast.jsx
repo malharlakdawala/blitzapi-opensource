@@ -12,6 +12,11 @@ export function cleanErr(msg) {
   const s = String(msg?.message || msg || "").trim();
   if (!s) return "Something went wrong.";
   if (/do not have access to this route/i.test(s)) return "Not available on your Blitz plan — this lookup isn't enabled for your account.";
+  // A Blitz 401 means EITHER "no/bad key" or "plan doesn't cover this route". Check the key case
+  // first — it is the most common first-run mistake, and the generic plan wording below sends
+  // people to their billing page when all they need is to paste a key into Settings.
+  if (/missing api key|invalid api key|provide a valid api key/i.test(s))
+    return "Blitz API key is missing or invalid — add a valid key in Settings.";
   if (/\b401\b/.test(s)) return "Blitz denied access (401) — this feature isn't enabled on your plan.";
   if (/\b429\b|rate.?limit/i.test(s)) return "Blitz is rate-limiting — give it a moment and retry.";
   if (/\b5\d\d\b|timeout|ECONN|network|Failed to fetch/i.test(s)) return "Couldn't reach the server — check your connection and retry.";

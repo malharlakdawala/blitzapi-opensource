@@ -22,10 +22,15 @@ function LoginCard({ mode, onSubmit, busy, error }) {
           if (username.trim() && password) onSubmit(username.trim(), password);
         }}
       >
-        <label>Username</label>
-        <input autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
-        <label>Password</label>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        {/* htmlFor/id + name + autoComplete: without them these are two anonymous boxes to a
+            screen reader, and password managers can neither fill nor offer to save the login. */}
+        <label htmlFor="auth-username">Username</label>
+        <input id="auth-username" name="username" autoComplete="username" autoFocus
+          value={username} onChange={(e) => setUsername(e.target.value)} />
+        <label htmlFor="auth-password">Password</label>
+        <input id="auth-password" name="password" type="password"
+          autoComplete={mode === "bootstrap" ? "new-password" : "current-password"}
+          value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <div className="auth-error">{error}</div>}
         <button className="primary" type="submit" disabled={busy || !username.trim() || !password}>
           {busy ? "…" : mode === "bootstrap" ? "Create admin account" : "Log in"}
