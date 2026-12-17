@@ -72,12 +72,13 @@ const ExportBtns = ({ rows, cols, tab }) => rows.length > 0 && (
   </>
 );
 
-// CRM-ready export presets (Phase 6) — remaps the same rows to Instantly/Smartlead/HubSpot's
+// CRM-ready export presets (Phase 6) — remaps the same rows to Instantly/Smartlead/HubSpot/Salesforce's
 // expected import columns via `?profile=` on the existing export endpoints.
 export const EXPORT_PROFILES = [
   { value: "instantly", label: "Instantly" },
   { value: "smartlead", label: "Smartlead" },
   { value: "hubspot", label: "HubSpot" },
+  { value: "salesforce", label: "Salesforce" },
 ];
 
 export const ExportProfileMenu = ({ rows, cols, tab }) => rows.length > 0 && (

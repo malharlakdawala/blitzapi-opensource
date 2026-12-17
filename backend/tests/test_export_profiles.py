@@ -1,4 +1,4 @@
-"""Phase 6: CRM-ready export presets (Instantly/Smartlead/HubSpot) — column mapping + the
+"""Phase 6: CRM-ready export presets (Instantly/Smartlead/HubSpot/Salesforce) — column mapping + the
 `profile=` query param wired into /api/export/* (in-app tables) and /api/jobs/{id}/export.* (per-run
 workbook)."""
 from __future__ import annotations
@@ -52,6 +52,18 @@ def test_hubspot_columns_exact():
     ]
 
 
+def test_salesforce_columns_exact():
+    cols, rows = remap_rows(
+        [{"Email": "a@b.com", "Company Name": "Acme", "Last Name": "Lee"}], "salesforce"
+    )
+    assert cols == [
+        "First Name", "Last Name", "Company", "Email", "Phone", "Title", "Website",
+        "City", "Country",
+    ]
+    assert rows[0]["Company"] == "Acme"
+    assert rows[0]["Last Name"] == "Lee"
+
+
 def test_remap_falls_back_to_snake_case_source_keys():
     """Rows from in-app tables (Companies/Staff/Waterfall/People preview) use Blitz's raw snake_case
     field names, not the canonical-header names — both must resolve to the same target column."""
@@ -67,8 +79,8 @@ def test_unknown_profile_raises_keyerror():
         remap_rows([], "not-a-real-profile")
 
 
-def test_profiles_registry_has_exactly_three():
-    assert set(PROFILES.keys()) == {"instantly", "smartlead", "hubspot"}
+def test_profiles_registry_has_exactly_four():
+    assert set(PROFILES.keys()) == {"instantly", "smartlead", "hubspot", "salesforce"}
 
 
 # ---- HTTP-level tests: /api/export/csv and /api/export/xlsx (in-app tables) --------------------

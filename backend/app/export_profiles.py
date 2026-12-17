@@ -1,4 +1,4 @@
-"""CRM-ready export column-mapping presets (Instantly / Smartlead / HubSpot-style CSV imports).
+"""CRM-ready export column-mapping presets (Instantly / Smartlead / HubSpot / Salesforce-style CSV imports).
 
 Rows reaching these mappers come from two different naming conventions depending on the call site:
 canonical-header names ("First Name", "Company Name", ...) from the per-run workbook / job leads
@@ -44,9 +44,20 @@ PROFILES: dict[str, dict[str, list[str]]] = {
         "Country/Region": ["Person Country", "country"],
         "LinkedIn": ["Person Linkedin Url", "linkedin_url"],
     },
+    "salesforce": {
+        "First Name": ["First Name", "first_name"],
+        "Last Name": ["Last Name", "last_name"],
+        "Company": ["Company Name", "company_clean", "company"],
+        "Email": ["Email", "email"],
+        "Phone": ["Phone Number", "phone"],
+        "Title": ["Title", "title"],
+        "Website": ["Website", "website", "company_domain"],
+        "City": ["Person City", "city"],
+        "Country": ["Person Country", "country"],
+    },
 }
 
-LABELS = {"instantly": "Instantly", "smartlead": "Smartlead", "hubspot": "HubSpot"}
+LABELS = {"instantly": "Instantly", "smartlead": "Smartlead", "hubspot": "HubSpot", "salesforce": "Salesforce"}
 
 
 def profile_names() -> list[str]:
